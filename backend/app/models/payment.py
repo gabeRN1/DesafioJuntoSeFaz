@@ -3,7 +3,17 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Integer, String, Uuid, func
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -37,6 +47,13 @@ class Payment(Base):
     """Um pagamento criado na loja e acompanhado no gateway."""
 
     __tablename__ = "payments"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uq_payments_user_id_idempotency_key",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -57,10 +74,7 @@ class Payment(Base):
         index=True,
     )
     gateway_payment_id: Mapped[str | None] = mapped_column(String(100), unique=True)
-    # Chave enviada pelo cliente (header Idempotency-Key). O UNIQUE do banco é quem
-    # garante que duas requisições simultâneas com a mesma chave criem só um pagamento.
-    # Quando entrar autenticação, a unicidade passa a ser por (user_id, idempotency_key).
-    idempotency_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
     gateway_raw_response: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
