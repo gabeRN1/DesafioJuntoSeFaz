@@ -43,22 +43,26 @@ class PaymentService:
         self.orphan_grace = orphan_grace
 
     def create_payment(
-        self, data: PaymentCreate, idempotency_key: str | None = None
+        self,
+        data: PaymentCreate,
+        user_id: uuid.UUID,
+        idempotency_key: str | None = None,
     ) -> PaymentResult:
         """Cria o pagamento: valor do catálogo, registro no banco e cobrança no gateway.
 
         Com idempotency_key, repetir a chamada devolve o pagamento já criado em vez de
-        cobrar de novo (cliques duplos, retry de rede).
+        cobrar de novo (cliques duplos, retry de rede). O escopo da chave é por usuário.
         """
         product = get_product(data.product_id)  # o valor vem do catálogo, nunca do cliente
 
         if idempotency_key:
-            existing = self._find_by_key(idempotency_key)
+            existing = self._find_by_key(user_id, idempotency_key)
             if existing is not None:
-                return self._replay(existing, data)
+                return self._replay(existing, data, user_id)
 
         payment = Payment(
             id=uuid.uuid4(),
+            user_id=user_id,
             product_id=product.id,
             description=product.name,
             amount=product.amount,
@@ -75,10 +79,10 @@ class PaymentService:
         except IntegrityError:
             # Duas requisições com a mesma chave chegaram juntas: o UNIQUE barrou a segunda.
             self.db.rollback()
-            existing = self._find_by_key(idempotency_key) if idempotency_key else None
+            existing = self._find_by_key(user_id, idempotency_key) if idempotency_key else None
             if existing is None:
                 raise  # violação de outra natureza: não é daqui que se resolve
-            return self._replay(existing, data)
+            return self._replay(existing, data, user_id)
 
         try:
             result = self.gateway.create_payment(
@@ -103,9 +107,11 @@ class PaymentService:
         self.db.commit()
         return PaymentResult(payment, self._pix_for(payment))
 
-    def get_payment(self, payment_id: uuid.UUID) -> PaymentResult:
-        """Busca no banco; se ainda não estiver concluído, reconsulta o gateway."""
-        payment = self.db.get(Payment, payment_id)
+    def get_payment(self, payment_id: uuid.UUID, user_id: uuid.UUID) -> PaymentResult:
+        """Busca no banco (apenas do dono); se ainda não estiver concluído, reconsulta o gateway."""
+        payment = self.db.scalar(
+            select(Payment).where(Payment.id == payment_id, Payment.user_id == user_id)
+        )
         if payment is None:
             raise PaymentNotFound()
 
@@ -116,11 +122,19 @@ class PaymentService:
             self._recover_orphan(payment)  # pending sem id de gateway: processo caiu no meio
         return PaymentResult(payment, self._pix_for(payment))
 
-    def list_payments(self, page: int, page_size: int) -> tuple[list[Payment], int]:
-        """Histórico, do mais recente para o mais antigo. Devolve (itens, total)."""
-        total = self.db.scalar(select(func.count()).select_from(Payment)) or 0
+    def list_payments(
+        self, user_id: uuid.UUID, page: int, page_size: int
+    ) -> tuple[list[Payment], int]:
+        """Histórico do usuário, do mais recente para o mais antigo. Devolve (itens, total)."""
+        total = (
+            self.db.scalar(
+                select(func.count()).select_from(Payment).where(Payment.user_id == user_id)
+            )
+            or 0
+        )
         items = self.db.scalars(
             select(Payment)
+            .where(Payment.user_id == user_id)
             .order_by(Payment.created_at.desc(), Payment.id.desc())
             .limit(page_size)
             .offset((page - 1) * page_size)
@@ -139,10 +153,16 @@ class PaymentService:
         ).all()
         return sum(1 for payment in orphans if self._recover_orphan(payment))
 
-    def _find_by_key(self, idempotency_key: str) -> Payment | None:
-        return self.db.scalar(select(Payment).where(Payment.idempotency_key == idempotency_key))
+    def _find_by_key(self, user_id: uuid.UUID, idempotency_key: str) -> Payment | None:
+        return self.db.scalar(
+            select(Payment).where(
+                Payment.user_id == user_id, Payment.idempotency_key == idempotency_key
+            )
+        )
 
-    def _replay(self, existing: Payment, data: PaymentCreate) -> PaymentResult:
+    def _replay(
+        self, existing: Payment, data: PaymentCreate, user_id: uuid.UUID
+    ) -> PaymentResult:
         """Mesma chave, mesmo pedido: devolve o que já existe. Pedido diferente: 409."""
         same_request = (
             existing.product_id == data.product_id
@@ -151,7 +171,7 @@ class PaymentService:
         )
         if not same_request:
             raise IdempotencyConflict()
-        return self.get_payment(existing.id)
+        return self.get_payment(existing.id, user_id)
 
     def _recover_orphan(self, payment: Payment) -> bool:
         """Pergunta ao gateway pelo nosso id. Achou: adota; não achou: marca como failed.

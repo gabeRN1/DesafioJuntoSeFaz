@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request
 
 from app.core.config import get_settings
-from app.core.deps import get_payment_service
+from app.core.deps import CurrentUser, get_payment_service
 from app.core.rate_limit import limiter
 from app.schemas.payment import (
     PaymentCreate,
@@ -46,25 +46,27 @@ def _to_detail(result: PaymentResult) -> PaymentDetailOut:
 
 
 @router.post("", response_model=PaymentDetailOut, status_code=201)
-@limiter.limit(get_settings().rate_limit_payments)
+@limiter.limit(lambda: get_settings().rate_limit_payments)
 def create_payment(
     request: Request,  # exigido pelo slowapi para identificar o IP
     data: PaymentCreate,
+    user: CurrentUser,
     service: ServiceDep,
     idempotency_key: IdempotencyKey = None,
 ) -> PaymentDetailOut:
     """Cria um pagamento. O valor vem do catálogo do servidor, nunca do cliente."""
-    return _to_detail(service.create_payment(data, idempotency_key))
+    return _to_detail(service.create_payment(data, user.id, idempotency_key))
 
 
 @router.get("", response_model=PaymentListOut)
 def list_payments(
+    user: CurrentUser,
     service: ServiceDep,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> PaymentListOut:
-    """Histórico de pagamentos, do mais recente para o mais antigo."""
-    items, total = service.list_payments(page, page_size)
+    """Histórico de pagamentos do usuário, do mais recente para o mais antigo."""
+    items, total = service.list_payments(user.id, page, page_size)
     return PaymentListOut(
         items=[PaymentOut.model_validate(p) for p in items],
         total=total,
@@ -74,6 +76,10 @@ def list_payments(
 
 
 @router.get("/{payment_id}", response_model=PaymentDetailOut)
-def get_payment(payment_id: uuid.UUID, service: ServiceDep) -> PaymentDetailOut:
-    """Consulta um pagamento; se estiver pendente, o service reconsulta o gateway."""
-    return _to_detail(service.get_payment(payment_id))
+def get_payment(
+    payment_id: uuid.UUID,
+    user: CurrentUser,
+    service: ServiceDep,
+) -> PaymentDetailOut:
+    """Consulta um pagamento do usuário; se estiver pendente, reconsulta o gateway."""
+    return _to_detail(service.get_payment(payment_id, user.id))
