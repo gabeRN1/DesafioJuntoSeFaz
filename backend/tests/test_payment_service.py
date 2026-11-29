@@ -1,0 +1,208 @@
+"""Testes do PaymentService com um gateway falso e um SQLite em memória."""
+import uuid
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base
+from app.core.errors import GatewayError, PaymentNotFound, ProductNotFound
+from app.gateways.base import GatewayPayment, PaymentGateway, PixQrCode
+from app.models.payment import Payment, PaymentMethod, PaymentStatus
+from app.schemas.payment import PaymentCreate
+from app.services.payment_service import PaymentService
+
+
+class FakeGateway(PaymentGateway):
+    """Gateway de mentira: devolve o que o teste configurar e registra as chamadas."""
+
+    def __init__(self):
+        self.create_result = GatewayPayment("pay_1", PaymentStatus.PENDING, {"id": "pay_1"})
+        self.create_error = None
+        self.get_result = GatewayPayment("pay_1", PaymentStatus.PENDING, {"id": "pay_1"})
+        self.get_error = None
+        self.qr = PixQrCode("aW1n", "PIX-COPIA-E-COLA", None)
+        self.qr_error = None
+        self.last_request = None
+        self.get_calls = 0
+        self.qr_calls = 0
+
+    def create_payment(self, request):
+        self.last_request = request
+        if self.create_error:
+            raise self.create_error
+        return self.create_result
+
+    def get_payment(self, gateway_payment_id):
+        self.get_calls += 1
+        if self.get_error:
+            raise self.get_error
+        return self.get_result
+
+    def get_pix_qr_code(self, gateway_payment_id):
+        self.qr_calls += 1
+        if self.qr_error:
+            raise self.qr_error
+        return self.qr
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
+
+
+@pytest.fixture
+def gateway():
+    return FakeGateway()
+
+
+@pytest.fixture
+def service(db, gateway):
+    return PaymentService(db, gateway)
+
+
+def payload(**overrides) -> PaymentCreate:
+    data = {
+        "product_id": "curso-fastapi",
+        "customer_name": "Ana Souza",
+        "customer_email": "ana@example.com",
+        "customer_cpf": "12345678909",
+        "method": "pix",
+    }
+    return PaymentCreate(**{**data, **overrides})
+
+
+def saved_payments(db) -> list[Payment]:
+    return list(db.scalars(select(Payment)).all())
+
+
+# ---------- criação ----------
+
+
+def test_create_uses_catalog_price_and_saves_gateway_data(service, gateway, db):
+    result = service.create_payment(payload())
+    payment = result.payment
+
+    assert payment.amount == 4990  # preço do catálogo, não do cliente
+    assert payment.description == "Curso: APIs com FastAPI"
+    assert payment.status == PaymentStatus.PENDING
+    assert payment.gateway_payment_id == "pay_1"
+    assert payment.gateway_raw_response == {"id": "pay_1"}
+    assert len(saved_payments(db)) == 1
+
+
+def test_create_sends_server_values_and_reference_to_gateway(service, gateway):
+    payment = service.create_payment(payload()).payment
+    request = gateway.last_request
+
+    assert request.amount == 4990
+    assert request.external_reference == str(payment.id)
+    assert request.customer_cpf == "12345678909"
+
+
+def test_create_returns_pix_qr_code_for_pending_pix(service):
+    assert service.create_payment(payload()).pix.copy_paste == "PIX-COPIA-E-COLA"
+
+
+def test_unknown_product_does_not_call_gateway_or_save(service, gateway, db):
+    with pytest.raises(ProductNotFound):
+        service.create_payment(payload(product_id="nao-existe"))
+    assert gateway.last_request is None
+    assert saved_payments(db) == []
+
+
+def test_gateway_error_marks_payment_as_failed_and_reraises(service, gateway, db):
+    gateway.create_error = GatewayError(detail="timeout")
+    with pytest.raises(GatewayError):
+        service.create_payment(payload())
+
+    [payment] = saved_payments(db)
+    assert payment.status == PaymentStatus.FAILED
+    assert payment.gateway_payment_id is None
+
+
+def test_qr_code_failure_does_not_fail_the_payment(service, gateway):
+    gateway.qr_error = GatewayError(detail="qr fora do ar")
+    result = service.create_payment(payload())
+    assert result.pix is None
+    assert result.payment.status == PaymentStatus.PENDING
+
+
+def test_boleto_does_not_fetch_qr_code(service, gateway):
+    result = service.create_payment(payload(method="boleto"))
+    assert result.pix is None
+    assert gateway.qr_calls == 0
+
+
+# ---------- consulta ----------
+
+
+def test_get_unknown_payment_raises(service):
+    with pytest.raises(PaymentNotFound):
+        service.get_payment(uuid.uuid4())
+
+
+def test_get_pending_payment_refreshes_status_from_gateway(service, gateway, db):
+    payment = service.create_payment(payload()).payment
+    gateway.get_result = GatewayPayment("pay_1", PaymentStatus.APPROVED, {"status": "RECEIVED"})
+
+    result = service.get_payment(payment.id)
+
+    assert result.payment.status == PaymentStatus.APPROVED
+    assert db.get(Payment, payment.id).gateway_raw_response == {"status": "RECEIVED"}
+    assert result.pix is None  # pago: não precisa mais de QR Code
+
+
+def test_get_approved_payment_does_not_call_gateway(service, gateway):
+    gateway.create_result = GatewayPayment("pay_1", PaymentStatus.APPROVED, {})
+    payment = service.create_payment(payload()).payment
+
+    service.get_payment(payment.id)
+
+    assert gateway.get_calls == 0
+
+
+def test_expired_payment_is_refreshed_because_pix_can_be_paid_late(service, gateway):
+    gateway.create_result = GatewayPayment("pay_1", PaymentStatus.EXPIRED, {})
+    payment = service.create_payment(payload()).payment
+    gateway.get_result = GatewayPayment("pay_1", PaymentStatus.APPROVED, {})
+
+    assert service.get_payment(payment.id).payment.status == PaymentStatus.APPROVED
+
+
+def test_gateway_down_on_refresh_keeps_saved_status(service, gateway):
+    payment = service.create_payment(payload()).payment
+    gateway.get_error = GatewayError(detail="fora do ar")
+
+    result = service.get_payment(payment.id)
+
+    assert result.payment.status == PaymentStatus.PENDING
+
+
+# ---------- histórico ----------
+
+
+def test_list_is_newest_first_with_pagination(service, gateway, db):
+    for i in range(5):
+        # cada pagamento tem um id de gateway próprio (a coluna é unique)
+        gateway.create_result = GatewayPayment(f"pay_{i}", PaymentStatus.PENDING, {})
+        service.create_payment(payload())
+
+    # datas explícitas: pay_4 é o mais recente e pay_0 o mais antigo
+    ordered = sorted(saved_payments(db), key=lambda p: p.gateway_payment_id)
+    for minutes, payment in enumerate(ordered):
+        payment.created_at = datetime(2026, 1, 1, 12, 0) + timedelta(minutes=minutes)
+    db.commit()
+    newest_first = [p.id for p in reversed(ordered)]
+
+    page1, total = service.list_payments(page=1, page_size=2)
+    page3, _ = service.list_payments(page=3, page_size=2)
+
+    assert total == 5
+    assert [p.id for p in page1] == newest_first[:2]
+    assert [p.id for p in page3] == newest_first[4:]
