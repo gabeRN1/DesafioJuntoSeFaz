@@ -4,6 +4,7 @@ Rode a partir de backend/:
     python -m scripts.asaas_smoke_test create 12345678909
     python -m scripts.asaas_smoke_test get pay_xxxxxxxx
     python -m scripts.asaas_smoke_test confirm pay_xxxxxxxx   # só sandbox: simula o pagamento
+    python -m scripts.asaas_smoke_test find <id-do-pagamento-no-banco>   # busca por externalReference
 """
 import sys
 from datetime import date, timedelta
@@ -69,10 +70,21 @@ def confirm_payment(client: httpx.Client, payment_id: str) -> None:
     get_payment(client, payment_id)
 
 
+def find_by_reference(client: httpx.Client, reference: str) -> None:
+    """Valida o filtro externalReference, usado na recuperação de pagamentos órfãos."""
+    result = call(client, "GET", "/payments", params={"externalReference": reference, "limit": 1})
+    items = result.get("data", [])
+    if not items:
+        print("Nenhuma cobrança com esse externalReference.")
+        return
+    print("Achou:", items[0]["id"], "| status:", items[0]["status"],
+          "| externalReference:", items[0].get("externalReference"))
+
+
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[1] not in ("create", "get", "confirm"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("create", "get", "confirm", "find"):
         raise SystemExit(
-            "Uso: python -m scripts.asaas_smoke_test create <cpf> | get <id> | confirm <id>"
+            "Uso: python -m scripts.asaas_smoke_test create <cpf> | get <id> | confirm <id> | find <ref>"
         )
 
     action, arg = sys.argv[1], sys.argv[2]
@@ -83,6 +95,8 @@ def main() -> None:
             create_payment(client, arg)
         elif action == "confirm":
             confirm_payment(client, arg)
+        elif action == "find":
+            find_by_reference(client, arg)
         else:
             get_payment(client, arg)
 
