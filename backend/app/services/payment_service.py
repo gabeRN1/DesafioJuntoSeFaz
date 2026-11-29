@@ -2,11 +2,13 @@
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import GatewayError, PaymentNotFound
+from app.core.errors import GatewayError, IdempotencyConflict, PaymentNotFound
 from app.gateways.base import GatewayPaymentRequest, PaymentGateway, PixQrCode
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.schemas.payment import PaymentCreate
@@ -18,6 +20,11 @@ logger = logging.getLogger("app.payment_service")
 # pode ser pago depois do vencimento.
 REFRESHABLE = {PaymentStatus.PENDING, PaymentStatus.EXPIRED}
 
+# Um pagamento "pending" sem id de gateway só é considerado órfão depois deste tempo.
+# Antes disso a requisição que o criou ainda pode estar falando com o gateway
+# (2 chamadas de até 15s cada), e mexer nele causaria uma corrida.
+ORPHAN_GRACE = timedelta(minutes=2)
+
 
 @dataclass(frozen=True, slots=True)
 class PaymentResult:
@@ -28,13 +35,27 @@ class PaymentResult:
 
 
 class PaymentService:
-    def __init__(self, db: Session, gateway: PaymentGateway) -> None:
+    def __init__(
+        self, db: Session, gateway: PaymentGateway, orphan_grace: timedelta = ORPHAN_GRACE
+    ) -> None:
         self.db = db
         self.gateway = gateway
+        self.orphan_grace = orphan_grace
 
-    def create_payment(self, data: PaymentCreate) -> PaymentResult:
-        """Cria o pagamento: valor do catálogo, registro no banco e cobrança no gateway."""
+    def create_payment(
+        self, data: PaymentCreate, idempotency_key: str | None = None
+    ) -> PaymentResult:
+        """Cria o pagamento: valor do catálogo, registro no banco e cobrança no gateway.
+
+        Com idempotency_key, repetir a chamada devolve o pagamento já criado em vez de
+        cobrar de novo (cliques duplos, retry de rede).
+        """
         product = get_product(data.product_id)  # o valor vem do catálogo, nunca do cliente
+
+        if idempotency_key:
+            existing = self._find_by_key(idempotency_key)
+            if existing is not None:
+                return self._replay(existing, data)
 
         payment = Payment(
             id=uuid.uuid4(),
@@ -46,9 +67,18 @@ class PaymentService:
             customer_email=data.customer_email,
             method=data.method,
             status=PaymentStatus.PENDING,
+            idempotency_key=idempotency_key,
         )
         self.db.add(payment)
-        self.db.commit()  # a tentativa fica registrada antes de falar com o gateway
+        try:
+            self.db.commit()  # a tentativa fica registrada antes de falar com o gateway
+        except IntegrityError:
+            # Duas requisições com a mesma chave chegaram juntas: o UNIQUE barrou a segunda.
+            self.db.rollback()
+            existing = self._find_by_key(idempotency_key) if idempotency_key else None
+            if existing is None:
+                raise  # violação de outra natureza: não é daqui que se resolve
+            return self._replay(existing, data)
 
         try:
             result = self.gateway.create_payment(
@@ -79,8 +109,11 @@ class PaymentService:
         if payment is None:
             raise PaymentNotFound()
 
-        if payment.status in REFRESHABLE and payment.gateway_payment_id:
-            self._refresh_from_gateway(payment)
+        if payment.gateway_payment_id:
+            if payment.status in REFRESHABLE:
+                self._refresh_from_gateway(payment)
+        elif payment.status == PaymentStatus.PENDING:
+            self._recover_orphan(payment)  # pending sem id de gateway: processo caiu no meio
         return PaymentResult(payment, self._pix_for(payment))
 
     def list_payments(self, page: int, page_size: int) -> tuple[list[Payment], int]:
@@ -93,6 +126,59 @@ class PaymentService:
             .offset((page - 1) * page_size)
         ).all()
         return list(items), total
+
+    def reconcile_orphans(self) -> int:
+        """Resolve todos os pagamentos órfãos antigos. Devolve quantos foram resolvidos.
+
+        Pensado para rodar por script/cron (scripts/reconcile_payments.py).
+        """
+        orphans = self.db.scalars(
+            select(Payment).where(
+                Payment.status == PaymentStatus.PENDING, Payment.gateway_payment_id.is_(None)
+            )
+        ).all()
+        return sum(1 for payment in orphans if self._recover_orphan(payment))
+
+    def _find_by_key(self, idempotency_key: str) -> Payment | None:
+        return self.db.scalar(select(Payment).where(Payment.idempotency_key == idempotency_key))
+
+    def _replay(self, existing: Payment, data: PaymentCreate) -> PaymentResult:
+        """Mesma chave, mesmo pedido: devolve o que já existe. Pedido diferente: 409."""
+        same_request = (
+            existing.product_id == data.product_id
+            and existing.method == data.method
+            and existing.customer_email == data.customer_email
+        )
+        if not same_request:
+            raise IdempotencyConflict()
+        return self.get_payment(existing.id)
+
+    def _recover_orphan(self, payment: Payment) -> bool:
+        """Pergunta ao gateway pelo nosso id. Achou: adota; não achou: marca como failed.
+
+        Devolve True se o pagamento foi resolvido. Se for novo demais ou o gateway
+        estiver fora do ar, não mexe em nada (tenta de novo na próxima consulta).
+        """
+        created = payment.created_at
+        if created.tzinfo is None:  # SQLite devolve datas sem fuso; guardamos tudo em UTC
+            created = created.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - created < self.orphan_grace:
+            return False
+
+        try:
+            found = self.gateway.find_payment_by_reference(str(payment.id))
+        except GatewayError as exc:
+            logger.warning("Recuperação falhou para %s: %s", payment.id, exc.detail)
+            return False
+
+        if found is None:  # o gateway nunca recebeu a cobrança
+            payment.status = PaymentStatus.FAILED
+        else:
+            payment.gateway_payment_id = found.gateway_payment_id
+            payment.status = found.status
+            payment.gateway_raw_response = found.raw_response
+        self.db.commit()
+        return True
 
     def _refresh_from_gateway(self, payment: Payment) -> None:
         """Atualiza o status. Se o gateway falhar, mantém o que já está salvo."""

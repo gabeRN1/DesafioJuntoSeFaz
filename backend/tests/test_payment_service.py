@@ -1,6 +1,6 @@
 """Testes do PaymentService com um gateway falso e um SQLite em memória."""
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
-from app.core.errors import GatewayError, PaymentNotFound, ProductNotFound
+from app.core.errors import GatewayError, IdempotencyConflict, PaymentNotFound, ProductNotFound
 from app.gateways.base import GatewayPayment, PaymentGateway, PixQrCode
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.schemas.payment import PaymentCreate
@@ -26,10 +26,15 @@ class FakeGateway(PaymentGateway):
         self.qr = PixQrCode("aW1n", "PIX-COPIA-E-COLA", None)
         self.qr_error = None
         self.last_request = None
+        self.find_result = None
+        self.find_error = None
         self.get_calls = 0
         self.qr_calls = 0
+        self.create_calls = 0
+        self.find_calls = 0
 
     def create_payment(self, request):
+        self.create_calls += 1
         self.last_request = request
         if self.create_error:
             raise self.create_error
@@ -40,6 +45,12 @@ class FakeGateway(PaymentGateway):
         if self.get_error:
             raise self.get_error
         return self.get_result
+
+    def find_payment_by_reference(self, external_reference):
+        self.find_calls += 1
+        if self.find_error:
+            raise self.find_error
+        return self.find_result
 
     def get_pix_qr_code(self, gateway_payment_id):
         self.qr_calls += 1
@@ -206,3 +217,130 @@ def test_list_is_newest_first_with_pagination(service, gateway, db):
     assert total == 5
     assert [p.id for p in page1] == newest_first[:2]
     assert [p.id for p in page3] == newest_first[4:]
+
+
+# ---------- idempotência ----------
+
+
+def test_same_key_returns_same_payment_and_charges_once(service, gateway, db):
+    first = service.create_payment(payload(), idempotency_key="chave-12345678").payment
+    second = service.create_payment(payload(), idempotency_key="chave-12345678").payment
+
+    assert second.id == first.id
+    assert gateway.create_calls == 1
+    assert len(saved_payments(db)) == 1
+
+
+def test_different_keys_create_different_payments(service, gateway, db):
+    gateway.create_result = GatewayPayment("pay_a", PaymentStatus.PENDING, {})
+    service.create_payment(payload(), idempotency_key="chave-aaaaaaaa")
+    gateway.create_result = GatewayPayment("pay_b", PaymentStatus.PENDING, {})
+    service.create_payment(payload(), idempotency_key="chave-bbbbbbbb")
+
+    assert gateway.create_calls == 2
+    assert len(saved_payments(db)) == 2
+
+
+def test_same_key_with_different_request_is_conflict(service, gateway):
+    service.create_payment(payload(), idempotency_key="chave-12345678")
+
+    with pytest.raises(IdempotencyConflict):
+        service.create_payment(payload(product_id="ebook-python"), idempotency_key="chave-12345678")
+    assert gateway.create_calls == 1
+
+
+def test_without_key_each_call_charges(service, gateway, db):
+    gateway.create_result = GatewayPayment("pay_a", PaymentStatus.PENDING, {})
+    service.create_payment(payload())
+    gateway.create_result = GatewayPayment("pay_b", PaymentStatus.PENDING, {})
+    service.create_payment(payload())
+
+    assert gateway.create_calls == 2
+
+
+def test_race_on_unique_key_returns_existing_instead_of_failing(service, gateway, db, monkeypatch):
+    """Simula a corrida: a checagem prévia não vê o registro, mas o UNIQUE barra o insert."""
+    first = service.create_payment(payload(), idempotency_key="chave-12345678").payment
+
+    real_find = service._find_by_key
+    state = {"first_call": True}
+
+    def racing_find(key):
+        if state["first_call"]:
+            state["first_call"] = False
+            return None  # a primeira checagem "perde" a corrida
+        return real_find(key)
+
+    monkeypatch.setattr(service, "_find_by_key", racing_find)
+
+    second = service.create_payment(payload(), idempotency_key="chave-12345678").payment
+
+    assert second.id == first.id
+    assert gateway.create_calls == 1
+    assert len(saved_payments(db)) == 1
+
+
+# ---------- pagamentos órfãos (pending sem id de gateway) ----------
+
+
+def make_orphan(db, minutes_old: int) -> Payment:
+    payment = Payment(
+        id=uuid.uuid4(),
+        product_id="curso-fastapi",
+        description="Curso: APIs com FastAPI",
+        amount=4990,
+        currency="BRL",
+        customer_name="Ana Souza",
+        customer_email="ana@example.com",
+        method=PaymentMethod.PIX,
+        status=PaymentStatus.PENDING,
+        created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes_old),
+    )
+    db.add(payment)
+    db.commit()
+    return payment
+
+
+def test_recent_orphan_is_left_alone(service, gateway, db):
+    orphan = make_orphan(db, minutes_old=0)  # a requisição original ainda pode estar rodando
+
+    result = service.get_payment(orphan.id)
+
+    assert result.payment.status == PaymentStatus.PENDING
+    assert gateway.find_calls == 0
+
+
+def test_old_orphan_found_in_gateway_adopts_its_id_and_status(service, gateway, db):
+    orphan = make_orphan(db, minutes_old=10)
+    gateway.find_result = GatewayPayment("pay_9", PaymentStatus.APPROVED, {"id": "pay_9"})
+
+    result = service.get_payment(orphan.id)
+
+    assert result.payment.gateway_payment_id == "pay_9"
+    assert result.payment.status == PaymentStatus.APPROVED
+    assert db.get(Payment, orphan.id).gateway_raw_response == {"id": "pay_9"}
+
+
+def test_old_orphan_unknown_to_gateway_becomes_failed(service, gateway, db):
+    orphan = make_orphan(db, minutes_old=10)
+    gateway.find_result = None
+
+    assert service.get_payment(orphan.id).payment.status == PaymentStatus.FAILED
+    assert gateway.find_calls == 1
+
+
+def test_orphan_recovery_survives_gateway_down(service, gateway, db):
+    orphan = make_orphan(db, minutes_old=10)
+    gateway.find_error = GatewayError(detail="fora do ar")
+
+    assert service.get_payment(orphan.id).payment.status == PaymentStatus.PENDING
+
+
+def test_reconcile_orphans_resolves_only_old_ones(service, gateway, db):
+    old = make_orphan(db, minutes_old=10)
+    recent = make_orphan(db, minutes_old=0)
+    gateway.find_result = None
+
+    assert service.reconcile_orphans() == 1
+    assert db.get(Payment, old.id).status == PaymentStatus.FAILED
+    assert db.get(Payment, recent.id).status == PaymentStatus.PENDING

@@ -54,6 +54,10 @@ class Payment(Base):
         index=True,
     )
     gateway_payment_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    # Chave enviada pelo cliente (header Idempotency-Key). O UNIQUE do banco é quem
+    # garante que duas requisições simultâneas com a mesma chave criem só um pagamento.
+    # Quando entrar autenticação, a unicidade passa a ser por (user_id, idempotency_key).
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), unique=True)
     gateway_raw_response: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True

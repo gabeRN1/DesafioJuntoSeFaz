@@ -38,6 +38,14 @@ class PaymentNotFound(AppError):
     message = "Pagamento não encontrado."
 
 
+class IdempotencyConflict(AppError):
+    """Mesma Idempotency-Key reaproveitada com dados diferentes."""
+
+    status_code = 409
+    code = "idempotency_conflict"
+    message = "Esta chave de idempotência já foi usada em outro pedido."
+
+
 class GatewayError(AppError):
     """Falha ao falar com o gateway (rede, timeout, resposta inválida ou recusa da API)."""
 
