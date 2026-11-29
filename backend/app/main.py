@@ -1,12 +1,13 @@
 """Ponto de entrada da API."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.core.errors import register_error_handlers
 from app.core.config import get_settings
 
 settings = get_settings()
 
 app = FastAPI(title="Loja Digital - API de Pagamentos", version="0.1.0")
+register_error_handlers(app)
 
 app.add_middleware(
     CORSMiddleware,
