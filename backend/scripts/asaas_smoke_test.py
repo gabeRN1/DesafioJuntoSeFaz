@@ -3,6 +3,7 @@
 Rode a partir de backend/:
     python -m scripts.asaas_smoke_test create 12345678909
     python -m scripts.asaas_smoke_test get pay_xxxxxxxx
+    python -m scripts.asaas_smoke_test confirm pay_xxxxxxxx   # só sandbox: simula o pagamento
 """
 import sys
 from datetime import date, timedelta
@@ -61,9 +62,18 @@ def get_payment(client: httpx.Client, payment_id: str) -> None:
     print("Consulta:", payment["id"], "| status:", payment["status"], "| valor:", payment["value"])
 
 
+def confirm_payment(client: httpx.Client, payment_id: str) -> None:
+    """Simula o pagamento no sandbox (POST /sandbox/payment/{id}/confirm) e reconsulta."""
+    payment = call(client, "POST", f"/sandbox/payment/{payment_id}/confirm")
+    print("Confirmação:", payment["id"], "| status:", payment["status"])
+    get_payment(client, payment_id)
+
+
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[1] not in ("create", "get"):
-        raise SystemExit("Uso: python -m scripts.asaas_smoke_test create <cpf> | get <payment_id>")
+    if len(sys.argv) != 3 or sys.argv[1] not in ("create", "get", "confirm"):
+        raise SystemExit(
+            "Uso: python -m scripts.asaas_smoke_test create <cpf> | get <id> | confirm <id>"
+        )
 
     action, arg = sys.argv[1], sys.argv[2]
     with httpx.Client(
@@ -71,6 +81,8 @@ def main() -> None:
     ) as client:
         if action == "create":
             create_payment(client, arg)
+        elif action == "confirm":
+            confirm_payment(client, arg)
         else:
             get_payment(client, arg)
 
