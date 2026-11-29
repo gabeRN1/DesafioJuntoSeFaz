@@ -1,0 +1,218 @@
+"""Testes das rotas HTTP com gateway falso e SQLite em memória."""
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base, get_db
+from app.core.deps import get_gateway
+from app.core.errors import GatewayError
+from app.core.rate_limit import limiter
+from app.gateways.base import GatewayPayment
+from app.main import app
+from app.models.payment import PaymentStatus
+from tests.fakes import FakeGateway
+
+BODY = {
+    "product_id": "curso-fastapi",
+    "customer_name": "Ana Souza",
+    "customer_email": "ana@example.com",
+    "customer_cpf": "123.456.789-09",
+    "method": "pix",
+}
+
+
+@pytest.fixture
+def gateway():
+    return FakeGateway()
+
+
+@pytest.fixture
+def client(gateway):
+    engine = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(engine)
+
+    def override_db():
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_gateway] = lambda: gateway
+    limiter.reset()  # cada teste começa com o contador zerado
+    yield TestClient(app, raise_server_exceptions=False)
+    app.dependency_overrides.clear()
+
+
+def idem(key: str = "chave-12345678") -> dict[str, str]:
+    return {"Idempotency-Key": key}
+
+
+# ---------- catálogo e saúde ----------
+
+
+def test_health(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_products_lists_the_three_fixed_products(client):
+    response = client.get("/products")
+    assert response.status_code == 200
+    assert len(response.json()) == 3
+    assert {"id", "name", "description", "amount", "currency"} <= response.json()[0].keys()
+
+
+# ---------- POST /payments ----------
+
+
+def test_create_payment_uses_catalog_price_and_returns_pix(client, gateway):
+    response = client.post("/payments", json=BODY)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["amount"] == 4990  # preço do servidor
+    assert data["status"] == "pending"
+    assert data["pix"]["copy_paste"] == "PIX-COPIA-E-COLA"
+    assert "customer_cpf" not in data and "12345678909" not in response.text
+    assert gateway.last_request.customer_cpf == "12345678909"  # CPF só vai ao gateway
+
+
+def test_client_cannot_send_the_amount(client, gateway):
+    response = client.post("/payments", json={**BODY, "amount": 1})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert gateway.create_calls == 0
+
+
+def test_invalid_cpf_is_rejected(client):
+    response = client.post("/payments", json={**BODY, "customer_cpf": "111.111.111-11"})
+    assert response.status_code == 422
+
+
+def test_unknown_product_returns_404(client, gateway):
+    response = client.post("/payments", json={**BODY, "product_id": "nao-existe"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "product_not_found"
+    assert gateway.create_calls == 0
+
+
+def test_gateway_failure_returns_502_without_leaking_detail(client, gateway):
+    gateway.create_error = GatewayError(detail="chave=SEGREDO timeout")
+
+    response = client.post("/payments", json=BODY)
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "gateway_error"
+    assert "SEGREDO" not in response.text
+
+
+# ---------- idempotência ----------
+
+
+def test_same_idempotency_key_returns_same_payment_and_charges_once(client, gateway):
+    first = client.post("/payments", json=BODY, headers=idem())
+    second = client.post("/payments", json=BODY, headers=idem())
+
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+    assert gateway.create_calls == 1
+
+
+def test_same_key_with_different_product_returns_409(client, gateway):
+    client.post("/payments", json=BODY, headers=idem())
+    response = client.post(
+        "/payments", json={**BODY, "product_id": "ebook-python"}, headers=idem()
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "idempotency_conflict"
+    assert gateway.create_calls == 1
+
+
+def test_malformed_idempotency_key_is_rejected(client, gateway):
+    response = client.post("/payments", json=BODY, headers=idem("curta"))
+
+    assert response.status_code == 422
+    assert gateway.create_calls == 0
+
+
+# ---------- GET /payments/{id} e histórico ----------
+
+
+def test_get_payment_refreshes_pending_status(client, gateway):
+    created = client.post("/payments", json=BODY).json()
+    gateway.get_result = GatewayPayment("pay_1", PaymentStatus.APPROVED, {"status": "RECEIVED"})
+
+    response = client.get(f"/payments/{created['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+    assert response.json()["pix"] is None  # pago: sem QR Code
+
+
+def test_get_unknown_payment_returns_404(client):
+    response = client.get("/payments/7d444840-9dc0-11d1-b245-5ffdce74fad2")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "payment_not_found"
+
+
+def test_get_payment_with_invalid_id_returns_422(client):
+    assert client.get("/payments/nao-e-uuid").status_code == 422
+
+
+def test_history_is_paginated(client, gateway):
+    for i in range(2):
+        gateway.create_result = GatewayPayment(f"pay_{i}", PaymentStatus.PENDING, {})
+        client.post("/payments", json=BODY)
+
+    page = client.get("/payments", params={"page": 1, "page_size": 1}).json()
+
+    assert page["total"] == 2
+    assert len(page["items"]) == 1
+    assert page["page"] == 1 and page["page_size"] == 1
+
+
+def test_history_rejects_huge_page_size(client):
+    assert client.get("/payments", params={"page_size": 1000}).status_code == 422
+
+
+# ---------- rate limit e CORS ----------
+
+
+def test_rate_limit_returns_429_in_standard_format(client):
+    # conftest: 3/minute. A mesma chave de idempotência evita criar 4 pagamentos.
+    for _ in range(3):
+        assert client.post("/payments", json=BODY, headers=idem()).status_code == 201
+
+    response = client.post("/payments", json=BODY, headers=idem())
+
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "rate_limited"
+
+
+def test_cors_preflight_allows_idempotency_key_from_front_origin(client):
+    response = client.options(
+        "/payments",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,idempotency-key",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "idempotency-key" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_cors_blocks_other_origins(client):
+    response = client.options(
+        "/payments",
+        headers={"Origin": "http://site-malicioso.com", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in response.headers
