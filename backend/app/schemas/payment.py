@@ -81,3 +81,16 @@ class ProductOut(BaseModel):
     description: str
     amount: int  # centavos
     currency: str = "BRL"
+
+class PixOut(BaseModel):
+    """Dados para pagar um Pix (buscados no gateway, nunca salvos)."""
+
+    image_base64: str
+    copy_paste: str
+    expiration_date: str | None = None
+
+
+class PaymentDetailOut(PaymentOut):
+    """Pagamento com os dados de Pix, quando há um Pix aguardando pagamento."""
+
+    pix: PixOut | None = None
