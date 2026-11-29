@@ -19,6 +19,7 @@ class AppError(Exception):
     status_code = 500
     code = "internal_error"
     message = "Erro interno. Tente novamente mais tarde."
+    headers: dict[str, str] | None = None
 
     def __init__(self, message: str | None = None, *, detail: str | None = None) -> None:
         self.message = message or self.message
@@ -46,6 +47,29 @@ class IdempotencyConflict(AppError):
     message = "Esta chave de idempotência já foi usada em outro pedido."
 
 
+class InvalidCredentials(AppError):
+    """Login recusado. A mensagem é a mesma para e-mail inexistente e senha errada."""
+
+    status_code = 401
+    code = "invalid_credentials"
+    message = "E-mail ou senha incorretos."
+
+
+class InvalidToken(AppError):
+    """Token ausente, malformado, adulterado ou expirado."""
+
+    status_code = 401
+    code = "invalid_token"
+    message = "Sessão inválida ou expirada. Entre novamente."
+    headers = {"WWW-Authenticate": "Bearer"}
+
+
+class EmailAlreadyRegistered(AppError):
+    status_code = 409
+    code = "email_already_registered"
+    message = "Este e-mail já está cadastrado."
+
+
 class GatewayError(AppError):
     """Falha ao falar com o gateway (rede, timeout, resposta inválida ou recusa da API)."""
 
@@ -69,7 +93,7 @@ def error_response(
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     if exc.detail:
         logger.warning("%s: %s", exc.code, exc.detail)
-    return error_response(exc.status_code, exc.code, exc.message)
+    return error_response(exc.status_code, exc.code, exc.message, headers=exc.headers)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
