@@ -73,15 +73,6 @@ class PaymentListOut(BaseModel):
     page_size: int
 
 
-class ProductOut(BaseModel):
-    """Produto do catálogo fixo."""
-
-    id: str
-    name: str
-    description: str
-    amount: int  # centavos
-    currency: str = "BRL"
-
 class PixOut(BaseModel):
     """Dados para pagar um Pix (buscados no gateway, nunca salvos)."""
 

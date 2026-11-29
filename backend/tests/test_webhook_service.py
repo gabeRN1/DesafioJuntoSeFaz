@@ -29,9 +29,9 @@ def service(db):
 def make_payment(db, status=PaymentStatus.PENDING, gateway_id: str | None = "pay_1") -> Payment:
     payment = Payment(
         id=uuid.uuid4(),
-        product_id="curso-fastapi",
-        description="Curso: APIs com FastAPI",
-        amount=4990,
+        product_id="hades",
+        description="Hades",
+        amount=5990,
         currency="BRL",
         customer_name="Ana Souza",
         customer_email="ana@example.com",

@@ -14,7 +14,7 @@ from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.models.user import User
 from app.schemas.payment import PaymentCreate
 from app.services.payment_service import PaymentService
-from tests.fakes import FakeGateway
+from tests.fakes import FakeGateway, seed_test_products
 
 
 @pytest.fixture
@@ -22,6 +22,7 @@ def db():
     engine = create_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(engine)
     with Session(engine, expire_on_commit=False) as session:
+        seed_test_products(session)
         yield session
 
 
@@ -53,7 +54,7 @@ def service(db, gateway):
 
 def payload(**overrides) -> PaymentCreate:
     data = {
-        "product_id": "curso-fastapi",
+        "product_id": "hades",
         "customer_name": "Ana Souza",
         "customer_email": "ana@example.com",
         "customer_cpf": "12345678909",
@@ -74,8 +75,8 @@ def test_create_uses_catalog_price_and_saves_gateway_data(service, gateway, db, 
     payment = result.payment
 
     assert payment.user_id == user.id
-    assert payment.amount == 4990  # preço do catálogo, não do cliente
-    assert payment.description == "Curso: APIs com FastAPI"
+    assert payment.amount == 5990  # preço do catálogo, não do cliente
+    assert payment.description == "Hades"
     assert payment.status == PaymentStatus.PENDING
     assert payment.gateway_payment_id == "pay_1"
     assert payment.gateway_raw_response == {"id": "pay_1"}
@@ -86,13 +87,20 @@ def test_create_sends_server_values_and_reference_to_gateway(service, gateway, u
     payment = service.create_payment(payload(), user.id).payment
     request = gateway.last_request
 
-    assert request.amount == 4990
+    assert request.amount == 5990
     assert request.external_reference == str(payment.id)
     assert request.customer_cpf == "12345678909"
 
 
 def test_create_returns_pix_qr_code_for_pending_pix(service, user):
     assert service.create_payment(payload(), user.id).pix.copy_paste == "PIX-COPIA-E-COLA"
+
+
+def test_inactive_product_does_not_call_gateway_or_save(service, gateway, db, user):
+    with pytest.raises(ProductNotFound):
+        service.create_payment(payload(product_id="jogo-inativo"), user.id)
+    assert gateway.create_calls == 0
+    assert saved_payments(db) == []
 
 
 def test_unknown_product_does_not_call_gateway_or_save(service, gateway, db, user):
@@ -256,7 +264,7 @@ def test_same_key_with_different_request_is_conflict(service, gateway, user):
 
     with pytest.raises(IdempotencyConflict):
         service.create_payment(
-            payload(product_id="ebook-python"), user.id, idempotency_key="chave-12345678"
+            payload(product_id="celeste"), user.id, idempotency_key="chave-12345678"
         )
     assert gateway.create_calls == 1
 
@@ -301,9 +309,9 @@ def make_orphan(db, user_id: uuid.UUID, minutes_old: int) -> Payment:
     payment = Payment(
         id=uuid.uuid4(),
         user_id=user_id,
-        product_id="curso-fastapi",
-        description="Curso: APIs com FastAPI",
-        amount=4990,
+        product_id="hades",
+        description="Hades",
+        amount=5990,
         currency="BRL",
         customer_name="Ana Souza",
         customer_email="ana@example.com",

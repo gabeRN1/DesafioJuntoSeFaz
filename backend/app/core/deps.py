@@ -15,6 +15,7 @@ from app.gateways.asaas import AsaasGateway
 from app.gateways.base import PaymentGateway
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.services.catalog import CatalogService
 from app.services.payment_service import PaymentService
 from app.services.webhook_service import WebhookService
 
@@ -51,6 +52,11 @@ def get_auth_service(
 ) -> AuthService:
     """Um service de autenticação por requisição, com a sessão do banco."""
     return AuthService(db)
+
+
+def get_catalog_service(db: Annotated[Session, Depends(get_db)]) -> CatalogService:
+    """Um service de catálogo por requisição, com a sessão do banco."""
+    return CatalogService(db)
 
 
 def get_webhook_service(db: Annotated[Session, Depends(get_db)]) -> WebhookService:

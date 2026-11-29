@@ -12,7 +12,7 @@ from app.core.errors import GatewayError, IdempotencyConflict, PaymentNotFound
 from app.gateways.base import GatewayPaymentRequest, PaymentGateway, PixQrCode
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.schemas.payment import PaymentCreate
-from app.services.catalog import get_product
+from app.services.catalog import CatalogService
 
 logger = logging.getLogger("app.payment_service")
 
@@ -40,6 +40,7 @@ class PaymentService:
     ) -> None:
         self.db = db
         self.gateway = gateway
+        self.catalog = CatalogService(db)
         self.orphan_grace = orphan_grace
 
     def create_payment(
@@ -53,7 +54,7 @@ class PaymentService:
         Com idempotency_key, repetir a chamada devolve o pagamento já criado em vez de
         cobrar de novo (cliques duplos, retry de rede). O escopo da chave é por usuário.
         """
-        product = get_product(data.product_id)  # o valor vem do catálogo, nunca do cliente
+        product = self.catalog.get_product(data.product_id)  # valor do catálogo, nunca do cliente
 
         if idempotency_key:
             existing = self._find_by_key(user_id, idempotency_key)

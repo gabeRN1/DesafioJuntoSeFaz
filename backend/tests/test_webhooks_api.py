@@ -49,22 +49,24 @@ def client(engine):
 
 @pytest.fixture
 def payment_id(engine) -> uuid.UUID:
-    payment = Payment(
-        id=uuid.uuid4(),
-        product_id="curso-fastapi",
-        description="Curso: APIs com FastAPI",
-        amount=4990,
-        currency="BRL",
-        customer_name="Ana Souza",
-        customer_email="ana@example.com",
-        method=PaymentMethod.PIX,
-        status=PaymentStatus.PENDING,
-        gateway_payment_id="pay_1",
-    )
+    pid = uuid.uuid4()  # guardado antes do commit: depois dele o objeto fica expirado/desanexado
     with Session(engine) as session:
-        session.add(payment)
+        session.add(
+            Payment(
+                id=pid,
+                product_id="hades",
+                description="Hades",
+                amount=5990,
+                currency="BRL",
+                customer_name="Ana Souza",
+                customer_email="ana@example.com",
+                method=PaymentMethod.PIX,
+                status=PaymentStatus.PENDING,
+                gateway_payment_id="pay_1",
+            )
+        )
         session.commit()
-    return payment.id
+    return pid
 
 
 def status_of(engine, payment_id) -> PaymentStatus:

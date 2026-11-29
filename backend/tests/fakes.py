@@ -45,3 +45,20 @@ class FakeGateway(PaymentGateway):
         if self.qr_error:
             raise self.qr_error
         return self.qr
+
+
+def seed_test_products(session) -> None:
+    """Catálogo pequeno e previsível para os testes (2 ativos e 1 fora de venda)."""
+    from app.models.product import Product
+
+    session.add_all(
+        [
+            Product(id="hades", name="Hades", description="Roguelike de ação.",
+                    amount=5990, genre="Roguelike", release_year=2020),
+            Product(id="celeste", name="Celeste", description="Plataforma de precisão.",
+                    amount=3990, genre="Plataforma", release_year=2018),
+            Product(id="jogo-inativo", name="Jogo Inativo", description="Fora de venda.",
+                    amount=1000, genre="Teste", active=False),
+        ]
+    )
+    session.commit()

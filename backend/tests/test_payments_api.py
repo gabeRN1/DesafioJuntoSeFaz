@@ -12,10 +12,10 @@ from app.core.rate_limit import limiter
 from app.gateways.base import GatewayPayment
 from app.main import app
 from app.models.payment import PaymentStatus
-from tests.fakes import FakeGateway
+from tests.fakes import FakeGateway, seed_test_products
 
 BODY = {
-    "product_id": "curso-fastapi",
+    "product_id": "hades",
     "customer_name": "Ana Souza",
     "customer_email": "ana@example.com",
     "customer_cpf": "123.456.789-09",
@@ -34,6 +34,8 @@ def client(gateway):
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
     Base.metadata.create_all(engine)
+    with Session(engine, expire_on_commit=False) as session:
+        seed_test_products(session)
 
     def override_db():
         with Session(engine, expire_on_commit=False) as session:
@@ -72,11 +74,36 @@ def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_products_lists_the_three_fixed_products(client):
+def test_products_lists_only_active_games_from_the_database(client):
     response = client.get("/products")
     assert response.status_code == 200
-    assert len(response.json()) == 3
-    assert {"id", "name", "description", "amount", "currency"} <= response.json()[0].keys()
+    assert [p["id"] for p in response.json()] == ["celeste", "hades"]
+    expected = {"id", "name", "description", "amount", "currency", "genre", "platform",
+                "release_year", "cover_url"}
+    assert expected <= response.json()[0].keys()
+
+
+def test_get_single_product(client):
+    response = client.get("/products/hades")
+    assert response.status_code == 200
+    assert response.json()["name"] == "Hades"
+    assert response.json()["amount"] == 5990
+
+
+@pytest.mark.parametrize("product_id", ["nao-existe", "jogo-inativo"])
+def test_get_unknown_or_inactive_product_returns_404(client, product_id):
+    response = client.get(f"/products/{product_id}")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "product_not_found"
+
+
+def test_inactive_product_cannot_be_bought(client, gateway, auth_headers):
+    response = client.post(
+        "/payments", json={**BODY, "product_id": "jogo-inativo"}, headers=auth_headers
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "product_not_found"
+    assert gateway.create_calls == 0
 
 
 def test_payments_routes_require_authentication(client):
@@ -93,7 +120,7 @@ def test_create_payment_uses_catalog_price_and_returns_pix(client, gateway, auth
 
     assert response.status_code == 201
     data = response.json()
-    assert data["amount"] == 4990  # preço do servidor
+    assert data["amount"] == 5990  # preço do servidor
     assert data["status"] == "pending"
     assert data["pix"]["copy_paste"] == "PIX-COPIA-E-COLA"
     assert "customer_cpf" not in data and "12345678909" not in response.text
@@ -168,7 +195,7 @@ def test_same_key_with_different_product_returns_409(client, gateway, auth_heade
     headers = {**auth_headers, **idem()}
     client.post("/payments", json=BODY, headers=headers)
     response = client.post(
-        "/payments", json={**BODY, "product_id": "ebook-python"}, headers=headers
+        "/payments", json={**BODY, "product_id": "celeste"}, headers=headers
     )
 
     assert response.status_code == 409
