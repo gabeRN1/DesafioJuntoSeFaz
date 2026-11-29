@@ -32,6 +32,15 @@ class GatewayPayment:
     raw_response: dict[str, Any]  # guardado para auditoria (sem segredos nem CPF)
 
 
+@dataclass(frozen=True, slots=True)
+class PixQrCode:
+    """Dados para o cliente pagar um Pix."""
+
+    image_base64: str  # imagem do QR Code em Base64
+    copy_paste: str  # código "Pix Copia e Cola"
+    expiration_date: str | None  # como o gateway informa; None se não vier
+
+
 class PaymentGateway(ABC):
     """Interface de um gateway. Implementações lançam GatewayError em caso de falha."""
 
@@ -42,3 +51,7 @@ class PaymentGateway(ABC):
     @abstractmethod
     def get_payment(self, gateway_payment_id: str) -> GatewayPayment:
         """Consulta o pagamento no gateway e devolve o status atual."""
+
+    @abstractmethod
+    def get_pix_qr_code(self, gateway_payment_id: str) -> PixQrCode:
+        """Busca o QR Code e o Pix Copia e Cola de um pagamento (nada disso é salvo)."""
