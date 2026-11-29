@@ -8,8 +8,9 @@ from slowapi.errors import RateLimitExceeded
 from app.core.config import get_settings
 from app.core.deps import close_gateway
 from app.core.errors import register_error_handlers
-from app.core.rate_limit import limiter, rate_limit_handler
-from app.routers import auth, payments, products
+from app.core.rate_limit import limiter, rate_limit_handler, trust_proxy_headers
+from app.routers import auth, payments, products, webhooks
+
 settings = get_settings()
 
 
@@ -23,6 +24,7 @@ app = FastAPI(title="Loja Digital - API de Pagamentos", version="0.1.0", lifespa
 app.state.limiter = limiter
 register_error_handlers(app)
 app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
+trust_proxy_headers(app, settings.trusted_proxies_list)
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +37,7 @@ app.add_middleware(
 app.include_router(products.router)
 app.include_router(payments.router)
 app.include_router(auth.router)
+app.include_router(webhooks.router)
 
 
 @app.get("/health", tags=["health"])

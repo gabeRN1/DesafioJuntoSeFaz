@@ -1,20 +1,22 @@
 """Dependências do FastAPI: montam o gateway, os services e o usuário autenticado para cada rota."""
+import hmac
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.errors import InvalidToken
+from app.core.errors import InvalidToken, InvalidWebhookToken, WebhookNotConfigured
 from app.core.security import decode_access_token
 from app.gateways.asaas import AsaasGateway
 from app.gateways.base import PaymentGateway
 from app.models.user import User
 from app.services.auth_service import AuthService
 from app.services.payment_service import PaymentService
+from app.services.webhook_service import WebhookService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -49,6 +51,24 @@ def get_auth_service(
 ) -> AuthService:
     """Um service de autenticação por requisição, com a sessão do banco."""
     return AuthService(db)
+
+
+def get_webhook_service(db: Annotated[Session, Depends(get_db)]) -> WebhookService:
+    """Um service de webhook por requisição."""
+    return WebhookService(db)
+
+
+def verify_webhook_token(
+    asaas_access_token: Annotated[str | None, Header()] = None,  # header asaas-access-token
+) -> None:
+    """Só aceita o webhook se o token bater. Sem token configurado, recusa tudo."""
+    expected = get_settings().gateway_webhook_token.get_secret_value()
+    if not expected:
+        raise WebhookNotConfigured()
+    if asaas_access_token is None or not hmac.compare_digest(
+        asaas_access_token.encode(), expected.encode()
+    ):
+        raise InvalidWebhookToken()
 
 
 def get_current_user(

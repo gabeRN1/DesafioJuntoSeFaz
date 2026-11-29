@@ -78,6 +78,26 @@ class GatewayError(AppError):
     message = "Não foi possível processar o pagamento agora. Tente novamente."
 
 
+class InvalidWebhookToken(AppError):
+    status_code = 401
+    code = "invalid_webhook_token"
+    message = "Token do webhook inválido."
+
+
+class WebhookNotConfigured(AppError):
+    """Sem GATEWAY_WEBHOOK_TOKEN no ambiente o webhook recusa tudo (falha fechada)."""
+
+    status_code = 503
+    code = "webhook_not_configured"
+    message = "Webhook não configurado."
+
+
+class InvalidWebhookPayload(AppError):
+    status_code = 400
+    code = "invalid_webhook_payload"
+    message = "Corpo do webhook inválido."
+
+
 _HTTP_CODES = {401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed"}
 _HTTP_MESSAGES = {404: "Recurso não encontrado.", 405: "Método não permitido."}
 
