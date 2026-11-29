@@ -55,3 +55,7 @@ class PaymentGateway(ABC):
     @abstractmethod
     def get_pix_qr_code(self, gateway_payment_id: str) -> PixQrCode:
         """Busca o QR Code e o Pix Copia e Cola de um pagamento (nada disso é salvo)."""
+
+    @abstractmethod
+    def find_payment_by_reference(self, external_reference: str) -> GatewayPayment | None:
+        """Procura pelo nosso id (external_reference). None se o gateway não conhece."""

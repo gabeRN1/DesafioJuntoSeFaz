@@ -180,3 +180,28 @@ def test_qr_code_api_error_becomes_gateway_error(gateway):
         )
         with pytest.raises(GatewayError):
             gateway.get_pix_qr_code("pay_x")
+
+
+def test_find_payment_by_reference_returns_mapped_payment(gateway):
+    body = {"data": [{"id": "pay_7", "status": "RECEIVED", "externalReference": "abc-123"}]}
+    with respx.mock(base_url=BASE) as mock:
+        route = mock.get("/payments").mock(return_value=httpx.Response(200, json=body))
+        result = gateway.find_payment_by_reference("abc-123")
+
+    assert result.gateway_payment_id == "pay_7"
+    assert result.status == PaymentStatus.APPROVED
+    assert route.calls.last.request.url.params["externalReference"] == "abc-123"
+    assert not route.calls.last.request.content  # GET com corpo vazio
+
+
+def test_find_payment_by_reference_returns_none_when_not_found(gateway):
+    with respx.mock(base_url=BASE) as mock:
+        mock.get("/payments").mock(return_value=httpx.Response(200, json={"data": []}))
+        assert gateway.find_payment_by_reference("abc-123") is None
+
+
+def test_find_payment_by_reference_bad_body_becomes_gateway_error(gateway):
+    with respx.mock(base_url=BASE) as mock:
+        mock.get("/payments").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+        with pytest.raises(GatewayError):
+            gateway.find_payment_by_reference("abc-123")

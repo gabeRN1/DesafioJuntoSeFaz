@@ -100,6 +100,19 @@ class AsaasGateway(PaymentGateway):
     def get_payment(self, gateway_payment_id: str) -> GatewayPayment:
         data = self._request("GET", f"/payments/{quote(gateway_payment_id, safe='')}")
         return self._to_gateway_payment(data)
+
+    def find_payment_by_reference(self, external_reference: str) -> GatewayPayment | None:
+        """Lista cobranças filtrando por externalReference (o id do nosso pagamento)."""
+        data = self._request(
+            "GET", "/payments", params={"externalReference": external_reference, "limit": 1}
+        )
+        items = data.get("data")
+        if not isinstance(items, list):
+            raise GatewayError(detail="listagem de cobranças sem o campo data")
+        if not items:
+            return None
+        return self._to_gateway_payment(items[0])
+
     def get_pix_qr_code(self, gateway_payment_id: str) -> PixQrCode:
         data = self._request("GET", f"/payments/{quote(gateway_payment_id, safe='')}/pixQrCode")
         try:
