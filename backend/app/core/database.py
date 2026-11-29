@@ -14,7 +14,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 class Base(DeclarativeBase):
     """Classe base de todos os models"""
 
-def get_db() -> Genereator[Session, None, None]:
+def get_db() -> Generator[Session, None, None]:
     """Dependência do FastAPI: uma sessão por requisição, sempre fechada"""
     db = SessionLocal()
     try:
