@@ -70,7 +70,7 @@ class PaymentService:
             currency="BRL",
             customer_name=data.customer_name,
             customer_email=data.customer_email,
-            method=data.method,
+            method=data.payment_method,
             status=PaymentStatus.PENDING,
             idempotency_key=idempotency_key,
         )
@@ -235,7 +235,7 @@ class PaymentService:
         """Mesma chave, mesmo pedido: devolve o que já existe. Pedido diferente: 409."""
         same_request = (
             existing.product_id == data.product_id
-            and existing.method == data.method
+            and existing.method == data.payment_method
             and existing.customer_email == data.customer_email
         )
         if not same_request:
