@@ -1,4 +1,6 @@
 """Gateway falso compartilhado pelos testes: devolve o que o teste configurar."""
+from datetime import date
+
 from app.gateways.base import GatewayPayment, PaymentGateway, PixQrCode
 from app.models.payment import PaymentStatus
 
@@ -20,6 +22,21 @@ class FakeGateway(PaymentGateway):
         self.qr_calls = 0
         self.create_calls = 0
         self.find_calls = 0
+        self.receive_result = GatewayPayment(
+            "pay_1", PaymentStatus.APPROVED, {"id": "pay_1", "status": "RECEIVED_IN_CASH"}
+        )
+        self.receive_error = None
+        self.cancel_result = GatewayPayment(
+            "pay_1", PaymentStatus.CANCELED, {"id": "pay_1", "deleted": True}
+        )
+        self.cancel_error = None
+        self.refund_result = GatewayPayment(
+            "pay_1", PaymentStatus.REFUNDED, {"id": "pay_1", "status": "REFUNDED"}
+        )
+        self.refund_error = None
+        self.receive_calls: list[tuple[str, int, date]] = []
+        self.cancel_calls: list[str] = []
+        self.refund_calls: list[tuple[str, int]] = []
 
     def create_payment(self, request):
         self.create_calls += 1
@@ -45,6 +62,24 @@ class FakeGateway(PaymentGateway):
         if self.qr_error:
             raise self.qr_error
         return self.qr
+
+    def receive_payment(self, gateway_payment_id, amount_cents, payment_date):
+        self.receive_calls.append((gateway_payment_id, amount_cents, payment_date))
+        if self.receive_error:
+            raise self.receive_error
+        return self.receive_result
+
+    def cancel_payment(self, gateway_payment_id):
+        self.cancel_calls.append(gateway_payment_id)
+        if self.cancel_error:
+            raise self.cancel_error
+        return self.cancel_result
+
+    def refund_payment(self, gateway_payment_id, amount_cents):
+        self.refund_calls.append((gateway_payment_id, amount_cents))
+        if self.refund_error:
+            raise self.refund_error
+        return self.refund_result
 
 
 def seed_test_products(session) -> None:

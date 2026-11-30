@@ -14,17 +14,18 @@ logger = logging.getLogger("app.gateways.asaas")
 
 # Único lugar com a tradução status do Asaas -> status interno.
 # CONFIRMED = pago, saldo ainda não liberado; RECEIVED = saldo disponível.
+# RECEIVED_IN_CASH = baixa manual (receiveInCash): o gateway não processou o dinheiro.
 STATUS_MAP: dict[str, PaymentStatus] = {
     "PENDING": PaymentStatus.PENDING,
     "CONFIRMED": PaymentStatus.APPROVED,
     "RECEIVED": PaymentStatus.APPROVED,
+    "RECEIVED_IN_CASH": PaymentStatus.APPROVED,
     "OVERDUE": PaymentStatus.EXPIRED,
     "REFUNDED": PaymentStatus.REFUNDED,
 }
 
 BILLING_TYPES = {PaymentMethod.PIX: "PIX", PaymentMethod.BOLETO: "BOLETO"}
 DUE_DAYS = {PaymentMethod.PIX: 1, PaymentMethod.BOLETO: 3}
-
 
 def map_status(asaas_status: str) -> PaymentStatus:
     """Traduz o status do Asaas. Desconhecido vira 'pending': nunca aprova sem certeza."""
@@ -124,6 +125,45 @@ class AsaasGateway(PaymentGateway):
         except KeyError as exc:
             raise GatewayError(detail=f"QR Code sem o campo {exc}") from exc
 
+    def receive_payment(
+        self, gateway_payment_id: str, amount_cents: int, payment_date: date
+    ) -> GatewayPayment:
+        """Baixa manual (receiveInCash). O Asaas dispara o evento PAYMENT_RECEIVED.
+
+        O Asaas recusa data de pagamento futura. O relógio do sandbox às vezes anda um dia
+        atrás do nosso, então, se recusar por causa da data, tentamos o dia anterior.
+        """
+        path = f"/payments/{quote(gateway_payment_id, safe='')}/receiveInCash"
+        body = {
+            "paymentDate": payment_date.isoformat(),
+            "value": to_reais(amount_cents),
+            "notifyCustomer": False,
+        }
+        try:
+            data = self._request("POST", path, json=body)
+        except GatewayError:
+            body["paymentDate"] = (payment_date - timedelta(days=1)).isoformat()
+            data = self._request("POST", path, json=body)
+        return self._to_gateway_payment(data)
+
+    def cancel_payment(self, gateway_payment_id: str) -> GatewayPayment:
+        """Remove a cobrança no Asaas (o evento PAYMENT_DELETED cancela do nosso lado)."""
+        data = self._request("DELETE", f"/payments/{quote(gateway_payment_id, safe='')}")
+        return GatewayPayment(
+            gateway_payment_id=gateway_payment_id,
+            status=PaymentStatus.CANCELED,
+            raw_response=data,
+        )
+
+    def refund_payment(self, gateway_payment_id: str, amount_cents: int) -> GatewayPayment:
+        """Estorna o valor recebido (total ou parcial)."""
+        data = self._request(
+            "POST",
+            f"/payments/{quote(gateway_payment_id, safe='')}/refund",
+            json={"value": to_reais(amount_cents)},
+        )
+        return self._to_gateway_payment(data)
+
     def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         """Faz a chamada e traduz qualquer falha em GatewayError (sem vazar segredos)."""
         try:
@@ -142,7 +182,7 @@ class AsaasGateway(PaymentGateway):
         if not isinstance(data, dict):
             raise GatewayError(detail=f"{method} {path}: resposta inesperada")
         return data
-    
+
     @staticmethod
     def _to_gateway_payment(data: dict[str, Any]) -> GatewayPayment:
         try:

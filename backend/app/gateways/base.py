@@ -5,6 +5,7 @@ nomes de campos, status) ficam dentro de cada implementação.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from app.models.payment import PaymentMethod, PaymentStatus
@@ -59,3 +60,21 @@ class PaymentGateway(ABC):
     @abstractmethod
     def find_payment_by_reference(self, external_reference: str) -> GatewayPayment | None:
         """Procura pelo nosso id (external_reference). None se o gateway não conhece."""
+
+    @abstractmethod
+    def receive_payment(
+        self, gateway_payment_id: str, amount_cents: int, payment_date: date
+    ) -> GatewayPayment:
+        """Baixa manual da cobrança (o dinheiro entrou fora do processamento do gateway).
+
+        É a operação de operação: serve para o sandbox e para casos em que o gateway não
+        recebeu a confirmação. O gateway deve avisar o resto do sistema (webhook).
+        """
+
+    @abstractmethod
+    def cancel_payment(self, gateway_payment_id: str) -> GatewayPayment:
+        """Cancela/remove a cobrança no gateway."""
+
+    @abstractmethod
+    def refund_payment(self, gateway_payment_id: str, amount_cents: int) -> GatewayPayment:
+        """Estorna (no todo ou em parte) o valor já recebido."""
