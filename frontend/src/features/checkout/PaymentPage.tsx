@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorMessage } from "../../shared/api/errors";
 import type { PaymentDetail } from "../../shared/api/types";
+import { useAuth } from "../../shared/auth/AuthContext";
 import { currency, dateTimeIso } from "../../shared/lib/format";
 import { ErrorState } from "../../shared/ui/Skeletons";
 import { StatusBadge } from "../../shared/ui/StatusBadge";
+import { AdminActions } from "../admin/AdminActions";
 import { usePayment } from "./usePayment";
 import styles from "./PaymentPage.module.css";
 
@@ -122,6 +124,7 @@ function FinalState({ payment }: { payment: PaymentDetail }) {
 export function PaymentPage() {
   const { id } = useParams<{ id: string }>();
   const query = usePayment(id);
+  const { isAdmin } = useAuth();
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -239,6 +242,14 @@ export function PaymentPage() {
             <p className={styles.pixLead}>
               O QR Code ainda não chegou do gateway. Estamos tentando de novo.
             </p>
+            <button
+              type="button"
+              className={styles.copyButton}
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+            >
+              {query.isFetching ? "Procurando..." : "Tentar de novo"}
+            </button>
           </section>
         )}
 
@@ -254,6 +265,12 @@ export function PaymentPage() {
         )}
 
         {!pending && <FinalState payment={payment} />}
+
+        {isAdmin && (
+          <section className={styles.adminBlock}>
+            <AdminActions paymentId={payment.id} status={payment.status} />
+          </section>
+        )}
 
         <div className={styles.totals}>
           <div className={styles.totalRow}>

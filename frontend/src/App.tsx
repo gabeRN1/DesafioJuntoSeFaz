@@ -8,6 +8,7 @@ import { RegisterPage } from "./features/auth/RegisterPage";
 import { CheckoutPage } from "./features/checkout/CheckoutPage";
 import { PaymentPage } from "./features/checkout/PaymentPage";
 import { OrdersPage } from "./features/pedidos/OrdersPage";
+import { AdminPage } from "./features/admin/AdminPage";
 import { NotFoundPage } from "./shared/ui/NotFoundPage";
 import { PageSkeleton } from "./shared/ui/Skeletons";
 
@@ -32,6 +33,21 @@ function Protected() {
   return <Outlet />;
 }
 
+function AdminOnly() {
+  const { isAdmin, isReady } = useAuth();
+
+  if (!isReady) {
+    return <PageSkeleton />;
+  }
+
+  // O servidor confere a permissão de todo modo; aqui é só para não mostrar a página.
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function App() {
   return (
     <>
@@ -49,6 +65,9 @@ export function App() {
             <Route path="/comprar/:id" element={<CheckoutPage />} />
             <Route path="/pedido/:id" element={<PaymentPage />} />
             <Route path="/pedidos" element={<OrdersPage />} />
+            <Route element={<AdminOnly />}>
+              <Route path="/operacao" element={<AdminPage />} />
+            </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

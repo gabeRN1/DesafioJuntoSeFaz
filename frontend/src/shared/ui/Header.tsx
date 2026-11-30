@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
 export function Header() {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
 
   return (
     <header>
@@ -44,6 +44,14 @@ export function Header() {
               style={{ fontFamily: "var(--font-mono)", fontSize: "0.8125rem", color: "var(--ink)" }}
             >
               Meus pedidos
+            </Link>
+          ) : null}
+          {isAdmin ? (
+            <Link
+              to="/operacao"
+              style={{ fontFamily: "var(--font-mono)", fontSize: "0.8125rem", color: "var(--ink)" }}
+            >
+              Operação
             </Link>
           ) : null}
         </nav>
