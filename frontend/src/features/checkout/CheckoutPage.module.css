@@ -1,0 +1,341 @@
+.page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: var(--sp-5) var(--sp-4) var(--sp-8);
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.back:hover {
+  border-bottom-color: var(--accent);
+}
+
+.receipt {
+  position: relative;
+  background: var(--paper);
+  border: var(--line-w) solid var(--ink);
+  border-bottom: none;
+  padding: var(--sp-5) var(--sp-4) 0;
+}
+
+.receiptHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px dashed var(--ink-soft);
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  letter-spacing: -0.03em;
+  line-height: 0.94;
+  margin-top: var(--sp-1);
+}
+
+.receiptMeta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--ink-soft);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.summary {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: flex-start;
+  padding: var(--sp-4) 0;
+  border-bottom: 1px dashed var(--ink-soft);
+}
+
+.summaryCover {
+  width: 8.5rem;
+  flex-shrink: 0;
+}
+
+.summaryInfo {
+  min-width: 0;
+}
+
+.summaryTitle {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 1.375rem;
+  line-height: 1.05;
+  margin: var(--sp-1) 0;
+}
+
+.summaryPrice {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9375rem;
+  margin: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4) 0 var(--sp-5);
+}
+
+.sectionTitle {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.625rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--ink);
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.input {
+  width: 100%;
+  border: var(--line-w) solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+
+.inputMono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.inputError {
+  border-color: var(--state-failed);
+}
+
+.errorText {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--state-failed);
+}
+
+.hint {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--ink-soft);
+}
+
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.method {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  border: var(--line-w) solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.method:hover {
+  box-shadow: var(--shadow-hard);
+  transform: translate(-2px, -2px);
+}
+
+.method:has(.methodInput:checked) {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.methodInput {
+  margin: 0.2rem 0 0;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.methodText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.methodLabel {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 1.0625rem;
+  line-height: 1.1;
+}
+
+.methodHint {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 2px solid var(--ink);
+}
+
+.totalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.totalFinal {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  text-transform: none;
+}
+
+.formError {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--state-failed);
+  border-left: 3px solid var(--state-failed);
+  padding-left: var(--sp-3);
+  margin: 0;
+}
+
+.submit {
+  width: 100%;
+  border: var(--line-w) solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--ink);
+  padding: var(--sp-3) var(--sp-5);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.submit:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow-hard);
+}
+
+.submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.edge {
+  height: 12px;
+  background: var(--paper);
+  -webkit-mask: radial-gradient(circle at 50% 0, transparent 7px, #000 7.5px) 0 0 / 14px 14px repeat-x;
+  mask: radial-gradient(circle at 50% 0, transparent 7px, #000 7.5px) 0 0 / 14px 14px repeat-x;
+}
+
+.skeletonLine,
+.skeletonBlock {
+  background: var(--surface);
+  border: var(--line-w) solid var(--ink);
+  border-radius: var(--radius);
+  margin-bottom: var(--sp-3);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.skeletonLine {
+  height: 1rem;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 480px) {
+  .summary {
+    flex-direction: column;
+  }
+
+  .summaryCover {
+    width: 100%;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonLine,
+  .skeletonBlock {
+    animation: none;
+  }
+
+  .submit,
+  .method {
+    transition: none;
+  }
+}
