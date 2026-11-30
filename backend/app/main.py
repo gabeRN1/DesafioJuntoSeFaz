@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.deps import close_gateway
 from app.core.errors import register_error_handlers
 from app.core.rate_limit import limiter, rate_limit_handler, trust_proxy_headers
-from app.routers import auth, payments, products, webhooks
+from app.routers import admin, auth, payments, products, webhooks
 
 settings = get_settings()
 
@@ -37,6 +37,7 @@ app.add_middleware(
 app.include_router(products.router)
 app.include_router(payments.router)
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(webhooks.router)
 
 
