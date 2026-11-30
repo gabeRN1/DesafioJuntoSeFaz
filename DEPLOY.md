@@ -335,7 +335,8 @@ recompila com o `VITE_API_URL` que estiver no ambiente da Vercel.
 
 | Sintoma | Causa provável | Solução |
 | --- | --- | --- |
-| `502 gateway_error` da API | chave do Asaas vazia ou com aspas duplas no `.env` | use aspas simples no `.env` local; no Render, cole a chave sem aspas |
+| `502 gateway_error` da API | chave do Asaas vazia, com aspas ou do ambiente errado | no Render, cole a chave **sem aspas** (a do `.env` está entre aspas simples: tire-as) e confira `GATEWAY_BASE_URL=https://api-sandbox.asaas.com/v3`. No **Logs** do Render, a linha `gateway_error: POST /customers -> 401: ...` confirma chave; `... ConnectError` aponta rede |
+| Checkout na API publicada devolve `gateway_error` | a chave do Asaas não chegou ao container | o payload do front está certo, mas a variável `GATEWAY_API_KEY` do Render está vazia/com aspas — a API sobe mesmo assim (o campo é só um `SecretStr`) e só quebra na hora de cobrar |
 | Front mostra "não conseguimos falar com o servidor" | `CORS_ORIGINS` sem o domínio da Vercel | acrescente o domínio (sem barra final) e reinicie o Render |
 | `401 invalid_token` logo após entrar | `SECRET_KEY` diferente entre instâncias | defina uma `SECRET_KEY` fixa (a do blueprint) |
 | Webhook não chega | token do webhook diferente do `GATEWAY_WEBHOOK_TOKEN` | copie o mesmo valor para os dois lados |
