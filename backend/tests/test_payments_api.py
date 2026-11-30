@@ -1,11 +1,9 @@
 """Testes das rotas HTTP com gateway falso e SQLite em memória."""
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base, get_db
+from app.core.database import get_db
 from app.core.deps import get_gateway
 from app.core.errors import GatewayError
 from app.core.rate_limit import limiter
@@ -29,11 +27,7 @@ def gateway():
 
 
 @pytest.fixture
-def client(gateway):
-    engine = create_engine(
-        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
-    )
-    Base.metadata.create_all(engine)
+def client(gateway, engine):
     with Session(engine, expire_on_commit=False) as session:
         seed_test_products(session)
 
@@ -133,6 +127,7 @@ def test_client_cannot_send_the_amount(client, gateway, auth_headers):
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
     assert gateway.create_calls == 0
+
 
 
 def test_invalid_cpf_is_rejected(client, auth_headers):
