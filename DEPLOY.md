@@ -260,7 +260,7 @@ DATABASE_URL="<url do neon>" python -m scripts.create_admin "op@cartucho.com.br"
 
 Rode **localmente** apontando para o mesmo Neon (é o mesmo banco do Render, então a
 conta vale para a API publicada). No plano free o Render não dá Shell, então esse é o
-caminho — ou, se o serviço for pago, o console do Render serve ao mesmo purpose.
+caminho — ou, se o serviço for pago, o console do Render serve ao mesmo propósito.
 
 A senha não fica no repositório: defina uma no deploy e guarde-a com você. Se
 esquecer, o script troca a senha da conta existente:
@@ -314,6 +314,30 @@ No navegador:
 - a URL muda para `/pedido/<id>` e o status vira "Aprovado" quando o pagamento é
   confirmado (pelo webhook ou pelo polling de 5 s);
 - `/pedidos` mostra o histórico com o status atualizado.
+
+### 5.1 Verificado no ambiente publicado
+
+Validação rodada em 30/11/2026, no ambiente real (Neon + Render free + Vercel +
+Asaas sandbox):
+
+| Verificação | Resultado |
+| --- | --- |
+| `GET /health` | 200 `{"status":"ok"}` |
+| `GET /health/ready` | 200 `{"status":"ok","database":"ok"}` (Neon respondendo) |
+| `GET /products` | 200 com os 12 jogos do catálogo |
+| CORS preflight da origem Vercel | 200 com `access-control-allow-origin: https://desafio-junto-se-faz.vercel.app` |
+| `POST /auth/register` | 201/200 com token de sessão |
+| `POST /payments` (Pix) | 200 `pending` + `pix.image_base64` (PNG, 1272 chars) + `pix.copy_paste` (`000201…br.gov.bcb.pix…`) |
+| `POST /payments` repetido com a mesma `Idempotency-Key` | devolve o **mesmo** `id` de pagamento |
+| Confirmação simulada no sandbox (`/sandbox/payment/{id}/confirm`) | Asaas `RECEIVED` → API `approved` |
+| Webhook do Asaas entregue na API | gravado no Neon: `PAYMENT_CREATED` e `PAYMENT_RECEIVED` (4 eventos) |
+| Webhook com token errado | 401 |
+| `POST /auth/login` da conta de operação | 200 + `/auth/me` com `is_admin: true` |
+| `GET /admin/payments` | 200 com a fila de cobranças |
+| Front na Vercel | `/` 200, `/pedidos` 200 (rewrite da SPA), bundle com `desafiojuntosefaz.onrender.com` embutido |
+
+Plano free: a primeira requisição depois de 15 min sem tráfego leva ~1 min para
+acordar o serviço (o Render mostra a página de carregamento nesse intervalo).
 
 ---
 

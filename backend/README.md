@@ -571,16 +571,20 @@ API: o esquema vira `postgresql+psycopg://` e os parâmetros que o driver não e
 
 ## 16. Utilização de inteligência artificial
 
-Ferramentas de IA generativa (**Claude**, da Anthropic) foram usadas como **assistente de desenvolvimento**. As decisões de arquitetura, as regras de negócio e a revisão do código são de minha responsabilidade.
+Ferramentas de IA generativa foram usadas como **apoio de estrutura e de deploy**, não
+como autora do produto. O registro completo está em [AI_LOG.md](../AI_LOG.md).
 
 | Área | Como a IA foi usada |
 | --- | --- |
-| **Documentação** | Redação e organização deste `README.md` e do `.env.example` |
-| **Frontend** | [descreva: ex.: esqueleto da aplicação React, componentes, configuração de deploy] |
-| **Backend** | [descreva com honestidade: ex.: revisão de código, sugestões de testes, discussão de casos de borda de idempotência e webhook] |
-| **Testes** | [descreva: ex.: geração de casos de teste, depois revisados e ajustados] |
+| **Estrutura** | desenho das pastas e das camadas do backend, esqueleto da SPA React/Vite, arquivos de configuração (Dockerfile, docker-compose, `.env.example`, Alembic) e o roteiro de commits |
+| **Deploy** | configuração do Neon + Render + Vercel (`render.yaml`, `frontend/vercel.json`, `DEPLOY.md`) e os micro ajustes que o ambiente publicado exigiu (porta do health check, URL do banco, pool de conexões, rewrite da SPA, variáveis de ambiente) |
+| **Documentação** | revisão e organização dos READMEs, do `.env.example` e do `DEPLOY.md` |
+| **Regras de negócio** | fora do escopo do uso de IA: o fluxo de pagamento, o webhook, a conta de operação e a revisão final do código são responsabilidade do autor |
 
-**Como lidei com o código gerado:** todo trecho sugerido por IA foi lido, entendido, executado e testado antes de entrar no projeto; os testes automatizados e a validação manual no sandbox do Asaas confirmam o comportamento.
+**Como lidei com o resultado:** tudo que a IA produziu foi lido, entendido, executado e
+testado antes de entrar no projeto — os testes automatizados (208 no backend, 22 no
+front), a validação manual no sandbox do Asaas e a validação no ambiente publicado
+confirmam o comportamento.
 
 ## 17. Autor
 
