@@ -5,9 +5,9 @@ diferente porque cada uma resolve uma parte bem:
 
 ```
    navegador
-      │  https://cartucho.vercel.app        (Vercel: HTML, CSS e JS)
+      │  https://desafio-junto-se-faz.vercel.app        (Vercel: HTML, CSS e JS)
       ▼
-   Vercel ──HTTPS──▶ https://cartucho-api.onrender.com   (Render: FastAPI)
+   Vercel ──HTTPS──▶ https://desafiojuntosefaz.onrender.com   (Render: FastAPI)
                                                    │
                                                    ▼
                                         Neon (PostgreSQL serverless)
@@ -73,14 +73,14 @@ Notas:
 ### 2.1 Pelo blueprint (recomendado)
 
 1. No Render: **New → Blueprint** e aponte para o repositório.
-2. O Render lê o `render.yaml` da raiz e cria o serviço `cartucho-api`.
+2. O Render lê o `render.yaml` da raiz e cria o serviço `desafiojuntosefaz`.
 3. Preencha as variáveis marcadas como `sync: false`:
 
    | Variável | Valor |
    | --- | --- |
    | `DATABASE_URL` | a URL pooled do Neon (passo 1) |
    | `GATEWAY_API_KEY` | chave da API do Asaas (`GATEWAY_BASE_URL` sandbox ou produção) |
-   | `CORS_ORIGINS` | domínio do front na Vercel, sem barra: `https://cartucho.vercel.app` |
+   | `CORS_ORIGINS` | domínio do front na Vercel, sem barra: `https://desafio-junto-se-faz.vercel.app` |
 
    `SECRET_KEY` e `GATEWAY_WEBHOOK_TOKEN` o Render gera sozinho (valores aleatórios
    seguros). Se preferir controlá-los, troque por `sync: false` e use
@@ -139,10 +139,15 @@ Variáveis que valem ajustar:
 
    | Nome | Valor |
    | --- | --- |
-   | `VITE_API_URL` | `https://cartucho-api.onrender.com` (sem barra no final) |
+   | `VITE_API_URL` | `https://desafiojuntosefaz.onrender.com` (sem barra no final) |
+
+   O valor tem que ser a URL completa: se a variável existir mas estiver **vazia**, o
+   front passa a chamar a própria origem da Vercel e nenhuma tela funciona (o
+   navegador pede `/products` no domínio do front e recebe 404). Depois de alterar
+   a variável é preciso **redeploy** — ela é embutida no bundle no build.
 
 4. **Deploy**. A primeira build roda `npm ci` e `npm run build`.
-5. Anote o domínio final (ex.: `https://cartucho.vercel.app`).
+5. Anote o domínio final (ex.: `https://desafio-junto-se-faz.vercel.app`).
 
 Para publicar pela CLI:
 
@@ -156,7 +161,9 @@ vercel --prod     # produção
 Detalhes que já estão configurados:
 
 - **SPA**: todo caminho que não é arquivo (`/pedidos`, `/pedido/:id`) reescreve para
-  `index.html`, senão o React Router não encontra a rota.
+  `index.html`, senão o React Router não encontra a rota. O `cleanUrls` fica **fora**:
+  com ele ligado, a Vercel remove a extensão do destino (`/index.html` → `/index`) e
+  a rota da SPA responde 404.
 - **Headers**: `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` e
   `Permissions-Policy` em todas as respostas; cache de 1 ano nos assets com hash no
   nome e revalidação do `index.html`.
@@ -173,7 +180,7 @@ O front na Vercel e a API no Render são domínios diferentes: a API precisa lib
 origem do front.
 
 1. No Render, edite `CORS_ORIGINS` com o domínio do front:
-   `https://cartucho.vercel.app` (sem barra no final, vários separados por vírgula).
+   `https://desafio-junto-se-faz.vercel.app` (sem barra no final, vários separados por vírgula).
 2. Salve: o Render reinicia o serviço.
 
 Sem isso, o navegador bloqueia a chamada e o front mostra "Não conseguimos falar com o
@@ -185,7 +192,7 @@ O Asaas avisa a API quando o pagamento acontece. A URL pública da API é o dom�
 Render.
 
 1. No painel do Asaas (**Sandbox**, o mesmo da `GATEWAY_API_KEY`), cadastre um webhook:
-   - URL: `https://cartucho-api.onrender.com/webhooks/asaas`
+   - URL: `https://desafiojuntosefaz.onrender.com/webhooks/asaas`
    - Token de autenticação: **o mesmo valor** de `GATEWAY_WEBHOOK_TOKEN` no Render
    - Eventos: cobrança (pagamento confirmado, cancelado, estornado, vencido).
 2. Teste: o Asaas sandbox tem um botão de simular pagamento na tela da cobrança. O
@@ -220,7 +227,7 @@ página `/operacao` com a fila de cobranças.
 ## 5. Checklist de validação
 
 ```bash
-API=https://cartucho-api.onrender.com
+API=https://desafiojuntosefaz.onrender.com
 
 # 1. a API está de pé
 curl -s $API/health           # {"status":"ok"}
@@ -229,7 +236,12 @@ curl -s $API/health/ready     # {"status":"ok","database":"ok"}
 # 2. o catálogo foi semeado
 curl -s $API/products | head -c 120
 
-# 3. cadastro + pagamento (Pix) devolvem QR Code
+# 3. o front na Vercel está com a SPA e com a API certa
+curl -s -o /dev/null -w '%{http_code}\n' https://desafio-junto-se-faz.vercel.app/pedidos   # 200 (rewrite da SPA)
+curl -s https://desafio-junto-se-faz.vercel.app/ | grep -o '/assets/[^"]*\.js' | head -1
+curl -s https://desafio-junto-se-faz.vercel.app/assets/SEU-BUNDLE.js | grep -c 'desafiojuntosefaz.onrender.com'  # 1 (VITE_API_URL embutida)
+
+# 4. cadastro + pagamento (Pix) devolvem QR Code
 TOKEN=$(curl -s -X POST $API/auth/register -H 'Content-Type: application/json' \
   -d '{"name":"Teste Deploy","email":"teste@exemplo.com","password":"senha-segura-1"}' \
   | python -c "import json,sys; print(json.load(sys.stdin)['access_token'])")
@@ -240,9 +252,14 @@ curl -s -X POST $API/payments -H "Authorization: Bearer $TOKEN" \
   | python -c "import json,sys; d=json.load(sys.stdin); print(d['status'], bool(d.get('pix')))"
 ```
 
+O webhook do Asaas (sandbox) está em
+`https://desafiojuntosefaz.onrender.com/webhooks/asaas`, com o token `asaas-access-token`
+(você pode conferir em **Sandbox → Webhooks** no painel do Asaas; o mesmo valor tem que
+estar em `GATEWAY_WEBHOOK_TOKEN` no Render).
+
 No navegador:
 
-- `https://cartucho.vercel.app` abre a vitrine;
+- `https://desafio-junto-se-faz.vercel.app` abre a vitrine;
 - comprar um jogo mostra o QR Code do Pix e o código copia-e-cola;
 - a URL muda para `/pedido/<id>` e o status vira "Aprovado" quando o pagamento é
   confirmado (pelo webhook ou pelo polling de 5 s);
@@ -276,3 +293,6 @@ recompila com o `VITE_API_URL` que estiver no ambiente da Vercel.
 | `too many connections` | URL do Neon sem `-pooler` ou `WEB_CONCURRENCY` alto | use a URL pooled e mantenha o pool pequeno |
 | Migration falhou na subida | banco sem permissão de DDL | confira a URL e rode `alembic upgrade head` manualmente |
 | `pix: null` no checkout | conta do Asaas sem chave Pix cadastrada | cadastre a chave Pix no painel do Asaas |
+| Front abre, mas toda tela dá erro e o console mostra `GET /products 404` no domínio da Vercel | `VITE_API_URL` vazia (a variável existe, mas sem valor) | preencha `VITE_API_URL` com a URL da API e faça **redeploy** |
+| Rota da SPA dá 404 (`/pedidos`, `/pedido/1`) | `cleanUrls` ligado: a Vercel tira o `.html` do destino do rewrite | deixe `cleanUrls` fora do `vercel.json` (o destino continua `/index.html`) |
+| `404 Not Found` com `x-render-routing: no-server` | não existe serviço nesse domínio | o nome do serviço no Render define o domínio; confira em **Settings → Public URL** |
