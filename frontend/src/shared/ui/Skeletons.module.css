@@ -1,0 +1,152 @@
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-4);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  border: var(--line-w) solid var(--ink);
+  background: var(--surface);
+  padding: var(--sp-3);
+}
+
+.coverBlock {
+  aspect-ratio: var(--cover-ratio);
+  background: var(--paper-deep);
+  border: var(--line-w) solid var(--ink);
+}
+
+.line,
+.lineShort,
+.lineTitle {
+  height: 1rem;
+  background: var(--paper-deep);
+}
+
+.lineShort {
+  width: 35%;
+}
+
+.lineTitle {
+  height: 2rem;
+  width: 70%;
+}
+
+.game {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.gameCover {
+  aspect-ratio: var(--cover-ratio);
+  background: var(--paper-deep);
+  border: var(--line-w) solid var(--ink);
+}
+
+.gameBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.gamePrice {
+  height: 2.5rem;
+  width: 40%;
+  background: var(--paper-deep);
+}
+
+.receipt {
+  max-width: 42rem;
+  margin: 0 auto;
+  border: var(--line-w) solid var(--ink);
+  padding: var(--sp-5) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.receiptBlock {
+  height: 9rem;
+  background: var(--paper-deep);
+}
+
+.orderList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ink);
+}
+
+.orderRow {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 2fr) 7rem 7rem 5rem;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--ink);
+}
+
+.empty {
+  text-align: center;
+  padding: var(--sp-8) var(--sp-4);
+  border: 1.5px dashed var(--ink-soft);
+  border-radius: var(--radius);
+}
+
+.emptyText {
+  font-family: var(--font-body);
+  color: var(--ink-soft);
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.emptyAction {
+  margin-top: var(--sp-4);
+}
+
+.error {
+  text-align: center;
+  padding: var(--sp-8) var(--sp-4);
+  border: 1.5px solid var(--state-failed);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.errorText {
+  font-family: var(--font-body);
+  color: var(--state-failed);
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.retry {
+  margin-top: var(--sp-4);
+  font-family: var(--font-mono);
+  background: var(--ink);
+  color: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .catalog {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .game {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .catalog {
+    grid-template-columns: 1fr;
+  }
+}
