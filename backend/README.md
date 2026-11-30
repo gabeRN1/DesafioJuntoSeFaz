@@ -179,7 +179,11 @@ Todo o código de integração está em `backend/app/gateways/asaas.py`. O resto
 
 ### 7.2 QR Code do Pix
 
-Para um Pix pendente, a API consulta `GET /payments/{id}/pixQrCode` no Asaas e devolve ao front a **imagem do QR Code** e o **código Copia e Cola**. Esses dados são buscados na hora e **não são salvos**. Se essa consulta falhar, o pagamento continua válido (o front pode tentar de novo).
+Para um Pix pendente, a API consulta `GET /payments/{id}/pixQrCode` no Asaas e devolve ao front a **imagem do QR Code** (`image_base64`, PNG em base64), o **código Copia e Cola** (`copy_paste`) e a **data de expiração**. Esses dados são buscados na hora e **não são salvos** no banco.
+
+- **Retry curto**: logo depois de criar a cobrança, o QR pode ainda não existir (o Asaas responde 404). O gateway tenta de novo (até 3 vezes, com 0,7 s de intervalo) para que o QR chegue **na mesma resposta do checkout**. Recusa de configuração (400, por exemplo conta sem chave Pix cadastrada) não é retentada: repetir não resolve.
+- **Falha não derruba o pedido**: se o QR ainda assim não vier, o pagamento é criado normalmente e volta com `pix: null`. O front mostra "o QR Code ainda não chegou" e oferece "Tentar de novo"; a consulta seguinte (`GET /payments/{id}`) busca o QR de novo.
+- O status do Pix segue pelo webhook (`PAYMENT_RECEIVED`) ou pela reconsulta da própria cobrança.
 
 ### 7.3 Tradução de status
 
@@ -188,7 +192,7 @@ O mapeamento fica em um único lugar do código (`STATUS_MAP`):
 | Status no Asaas | Status interno |
 | --- | --- |
 | `PENDING` | `pending` |
-| `CONFIRMED`, `RECEIVED` | `approved` |
+| `CONFIRMED`, `RECEIVED`, `RECEIVED_IN_CASH` | `approved` |
 | `OVERDUE` | `expired` |
 | `REFUNDED` | `refunded` |
 | evento `PAYMENT_DELETED` | `canceled` |
@@ -218,6 +222,41 @@ Quando o cliente paga, o Asaas avisa a API:
 2. No painel do Asaas, cadastre um webhook apontando para `https://SUA-API/webhooks/asaas`, usando o mesmo valor como token de autenticação, e marque os eventos de cobrança.
 3. Em ambiente local, o Asaas precisa alcançar sua máquina: use um túnel (por exemplo, ngrok). É opcional para testes, pois a reconsulta em `GET /payments/{id}` já atualiza o status.
 
+### 7.7 Ações de operação (baixa manual, cancelamento e estorno)
+
+Uma conta de operação (`users.is_admin`) pode decidir sobre uma cobrança direto na API. São três
+ações, todas delegadas ao Asaas e todas com o webhook como confirmação final:
+
+| Ação | Rota | No Asaas |
+| --- | --- | --- |
+| Baixar (dar entrada) | `POST /payments/{id}/approve` | `POST /payments/{id}/receiveInCash` |
+| Cancelar | `POST /payments/{id}/cancel` | `DELETE /payments/{id}` |
+| Estornar | `POST /payments/{id}/refund` | `POST /payments/{id}/refund` |
+
+Regras:
+
+- **A permissão é do servidor.** A rota exige `is_admin`; qualquer outra conta recebe `403 forbidden`.
+  O front só decide se mostra o botão — quem autoriza é a API.
+- **Baixa manual** (`receiveInCash`): o Asaas marca a cobrança como `RECEIVED_IN_CASH` (traduzido
+  para `approved` internamente) e dispara o evento `PAYMENT_RECEIVED`, que o webhook processa.
+- **O Asaas recusa data futura** na baixa manual. Como o relógio do sandbox às vezes anda um dia
+  atrás do nosso, o gateway tenta a data da compra e, se recusada, o dia anterior.
+- **Estorno tem regra do gateway**: só é possível estornar cobrança que o próprio Asaas processou
+  (Pix ou cartão recebidos/confirmados). Baixa manual e boleto não são estornáveis por lá. Quando o
+  Asaas recusa, a API responde `409 refund_not_allowed` em vez de um `502` genérico.
+- **Cancelamento** remove a cobrança no Asaas (`deleted: true`); o evento `PAYMENT_DELETED` chega
+  pelo webhook e confirma o `canceled`.
+
+A conta de operação **não é criada pelo front**. Ela nasce no servidor:
+
+```bash
+cd backend
+python -m scripts.create_admin "op@exemplo.com" "uma senha forte"     # cria
+python -m scripts.create_admin "op@exemplo.com" "outra" --promover   # promove uma conta existente
+```
+
+O front descobre se a conta é de operação lendo `GET /auth/me` (campo `is_admin`).
+
 ## 8. Configuração das variáveis de ambiente
 
 **Nenhuma credencial é versionada.** Cada parte do projeto tem um arquivo `.env.example` com os nomes das variáveis e valores de exemplo. Para usar, copie para `.env` e preencha. O `.env` está no `.gitignore`.
@@ -228,7 +267,7 @@ Quando o cliente paga, o Asaas avisa a API:
 | --- | :---: | --- | --- |
 | `DATABASE_URL` | ✅ | n/a | URL do PostgreSQL. Ex.: `postgresql+psycopg://usuario:senha@localhost:5432/loja` |
 | `SECRET_KEY` | ✅ | n/a | Chave de assinatura do JWT, **mínimo 32 caracteres**. A API se recusa a subir com chave curta ou de exemplo |
-| `GATEWAY_API_KEY` | ✅ | n/a | Chave de API do Asaas (sandbox ou produção) |
+| `GATEWAY_API_KEY` | ✅ | n/a | Chave de API do Asaas (sandbox ou produção). **Use aspas simples**: o Docker Compose interpola `$` em arquivos `.env`, e a chave do Asaas começa com `$aact_`. Com aspas duplas, a variável chega vazia no container e a API responde `502 gateway_error` |
 | `GATEWAY_BASE_URL` | | `https://api-sandbox.asaas.com/v3` | URL base do Asaas |
 | `GATEWAY_WEBHOOK_TOKEN` | | vazio | Token do webhook (32+ caracteres). Vazio = webhook desligado |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | | `30` | Validade do token JWT |
@@ -245,7 +284,7 @@ SECRET_KEY=troque-por-uma-chave-aleatoria-gerada-com-o-comando-abaixo
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 
 GATEWAY_BASE_URL=https://api-sandbox.asaas.com/v3
-GATEWAY_API_KEY=
+GATEWAY_API_KEY='cole-aqui-a-chave-do-sandbox'
 GATEWAY_WEBHOOK_TOKEN=
 
 CORS_ORIGINS=http://localhost:5173
@@ -401,9 +440,13 @@ curl "http://localhost:8000/payments?page=1&page_size=10" -H "Authorization: Bea
 | `POST` | `/auth/register` | | Cria a conta e devolve o token |
 | `POST` | `/auth/login` | | Entra com e-mail e senha |
 | `GET` | `/auth/me` | 🔒 | Dados do usuário logado |
-| `POST` | `/payments` | 🔒 | Cria um pagamento (Pix ou boleto). Aceita `Idempotency-Key` |
+| `POST` | `/payments` | 🔒 | Cria um pagamento (Pix ou boleto). Aceita `Idempotency-Key`. O método pode vir em `method` (`pix`/`boleto`) ou em `billingType` (`PIX`/`BOLETO`) |
 | `GET` | `/payments` | 🔒 | Histórico paginado (`page`, `page_size` até 50) |
 | `GET` | `/payments/{id}` | 🔒 | Detalhe do pagamento, com os dados do Pix se estiver pendente |
+| `GET` | `/admin/payments` | 🔒 admin | Pagamentos de todos os clientes (fila de operação) |
+| `POST` | `/payments/{id}/approve` | 🔒 admin | Baixa manual da cobrança (`receiveInCash` no Asaas) |
+| `POST` | `/payments/{id}/cancel` | 🔒 admin | Cancela a cobrança no gateway |
+| `POST` | `/payments/{id}/refund` | 🔒 admin | Estorna o valor recebido |
 | `POST` | `/webhooks/asaas` | token | Recebe eventos do Asaas (header `asaas-access-token`) |
 
 🔒 = exige o header `Authorization: Bearer <token>`.
@@ -424,7 +467,8 @@ curl "http://localhost:8000/payments?page=1&page_size=10" -H "Authorization: Bea
 | --- | --- | --- |
 | 401 | `invalid_token` / `invalid_credentials` | Token ausente, expirado ou login incorreto |
 | 404 | `product_not_found` / `payment_not_found` | Recurso inexistente (ou pertencente a outro usuário) |
-| 409 | `idempotency_conflict` / `email_already_registered` | Chave de idempotência reutilizada com outro pedido, ou e-mail já cadastrado |
+| 403 | `forbidden` | A conta não é de operação e tentou uma ação de operação |
+| 409 | `idempotency_conflict` / `email_already_registered` / `refund_not_allowed` | Chave de idempotência reutilizada com outro pedido, e-mail já cadastrado ou estorno recusado pelo gateway |
 | 422 | `validation_error` | Dados inválidos (lista os campos) |
 | 429 | `rate_limited` | Muitas tentativas em pouco tempo |
 | 502 | `gateway_error` | Falha ao falar com o Asaas |
@@ -438,6 +482,8 @@ curl "http://localhost:8000/payments?page=1&page_size=10" -H "Authorization: Bea
 | **Valores em centavos (inteiros)** | Evita erros de arredondamento com decimais; só vira reais na chamada ao Asaas |
 | **Senhas com Argon2id** | Algoritmo recomendado para hash de senha; resistente a ataques de força bruta |
 | **Login com mesma resposta e mesmo tempo** para e-mail inexistente e senha errada | Não revela quais e-mails estão cadastrados |
+| **Conta de operação no servidor** (`users.is_admin`, criada por script) | O front não decide o que é privileged; ele pergunta ao servidor (`GET /auth/me`) e só mostra os botões. Quem autoriza é a API |
+| **Sessão do front guarda só o token** | Nome, e-mail e permissão não ficam guardados no navegador: são lidos do servidor a cada abertura |
 | **JWT com algoritmo fixo e expiração curta** | Recusa tokens `alg: none` e troca de algoritmo; limita o estrago de um token vazado |
 | **CPF não é salvo nem logado** | Dado pessoal sensível: só passa pela chamada ao gateway |
 | **Idempotência por usuário** + constraint `UNIQUE (user_id, idempotency_key)` | Evita cobrança duplicada por clique duplo, retry ou requisições simultâneas |
