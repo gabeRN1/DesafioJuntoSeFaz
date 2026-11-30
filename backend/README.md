@@ -8,9 +8,9 @@
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-146-brightgreen)
+![Testes](https://img.shields.io/badge/testes-230-brightgreen)
 
-**🔗 Aplicação hospedada:** [https://SEU-PROJETO.vercel.app](https://SEU-PROJETO.vercel.app) (frontend) · [https://SUA-API.exemplo.com/docs](https://SUA-API.exemplo.com/docs) (documentação interativa da API)
+**🔗 Aplicação hospedada:** [https://desafio-junto-se-faz.vercel.app](https://desafio-junto-se-faz.vercel.app) (frontend) · [https://desafiojuntosefaz.onrender.com/docs](https://desafiojuntosefaz.onrender.com/docs) (documentação interativa da API)
 
 ---
 
@@ -126,7 +126,7 @@ Entregar uma loja em que o **pagamento é tratado com a robustez de um sistema r
 │   │   ├── services/             # regras de negócio: catálogo (banco), auth, pagamentos, webhook
 │   │   └── main.py               # ponto de entrada da API
 │   ├── scripts/                  # seed do catálogo, reconciliação de pagamentos e smoke test do Asaas
-│   ├── tests/                    # 146 funções de teste
+│   ├── tests/                    # 208 funções de teste
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── .env.example
@@ -134,6 +134,10 @@ Entregar uma loja em que o **pagamento é tratado com a robustez de um sistema r
 │   ├── src/
 │   ├── .env.example
 │   └── vercel.json
+├── DEPLOY.md                    # publicação no Neon + Render + Vercel
+├── AI_LOG.md                    # registro do uso de IA
+├── render.yaml                   # blueprint do Render
+├── docker-compose.yml
 ├── .gitignore
 └── README.md
 ```
@@ -219,7 +223,7 @@ Quando o cliente paga, o Asaas avisa a API:
 ### 7.6 Configurando o webhook no Asaas
 
 1. Defina `GATEWAY_WEBHOOK_TOKEN` no backend (mínimo 32 caracteres, regra do Asaas).
-2. No painel do Asaas, cadastre um webhook apontando para `https://SUA-API/webhooks/asaas`, usando o mesmo valor como token de autenticação, e marque os eventos de cobrança.
+2. No painel do Asaas, cadastre um webhook apontando para a URL pública da API (`https://SUA-API/webhooks/asaas`, ou o domínio do Render no deploy), usando o mesmo valor como token de autenticação, e marque os eventos de cobrança.
 3. Em ambiente local, o Asaas precisa alcançar sua máquina: use um túnel (por exemplo, ngrok). É opcional para testes, pois a reconsulta em `GET /payments/{id}` já atualiza o status.
 
 ### 7.7 Ações de operação (baixa manual, cancelamento e estorno)
@@ -323,8 +327,8 @@ VITE_API_URL=http://localhost:8000
 ### Passo 1: clonar o repositório
 
 ```bash
-git clone https://github.com/SEU-USUARIO/SEU-REPOSITORIO.git
-cd SEU-REPOSITORIO
+git clone https://github.com/gabeRN1/DesafioJuntoSeFaz.git
+cd DesafioJuntoSeFaz
 ```
 
 ### Passo 2: backend
@@ -566,7 +570,7 @@ API: o esquema vira `postgresql+psycopg://` e os parâmetros que o driver não e
 - `GET /health` (health check do Render) e `GET /health/ready` (verifica também o banco).
 - `CORS_ORIGINS` precisa conter o domínio do front, sem barra no final.
 - `TRUSTED_PROXIES=*` para o rate limit enxergar o IP real atrás do proxy do Render.
-- Cadastre `https://SUA-API/webhooks/asaas` no painel do Asaas com o mesmo
+- Cadastre a URL pública da API (`https://SUA-API/webhooks/asaas`, ou o domínio do Render no deploy) no painel do Asaas com o mesmo
   `GATEWAY_WEBHOOK_TOKEN` ([seção 7.6](#76-configurando-o-webhook-no-asaas)).
 
 ## 16. Utilização de inteligência artificial
@@ -588,5 +592,6 @@ confirmam o comportamento.
 
 ## 17. Autor
 
-**Seu Nome**
-GitHub: [@SEU-USUARIO](https://github.com/SEU-USUARIO) · E-mail: seu-email@exemplo.com · LinkedIn: [seu-perfil](https://www.linkedin.com/in/SEU-PERFIL)
+**Gabriel** — GitHub: [@gabeRN1](https://github.com/gabeRN1)
+
+E-mail e LinkedIn: preencha aqui antes de publicar.

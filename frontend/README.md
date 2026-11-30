@@ -191,7 +191,7 @@ dentro do `vercel.json` e lê só o arquivo de configuração da Root Directory 
 isso existe só este, e não uma cópia na raiz do repositório.
 
 Variável de ambiente (a única): `VITE_API_URL` apontando para a API pública
-(`https://SUA-API.onrender.com`, sem barra no final).
+(`https://desafiojuntosefaz.onrender.com`, sem barra no final).
 
 O passo a passo com Render e Neon está em [../DEPLOY.md](../DEPLOY.md).
 
