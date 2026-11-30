@@ -1,4 +1,4 @@
-import type { AuthOut, User } from "../api/types";
+import type { AuthOut } from "../api/types";
 
 /**
  * A sessão guarda só o token e o prazo dele. A conta (nome, e-mail, permissão) não fica
@@ -7,7 +7,6 @@ import type { AuthOut, User } from "../api/types";
 interface SessionState {
   token: string;
   expiresAt: number;
-  user: User;
 }
 
 const STORAGE_KEY = "cartucho:session";
@@ -27,18 +26,14 @@ function read(): SessionState | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SessionState>;
-    if (
-      typeof parsed.token !== "string" ||
-      typeof parsed.expiresAt !== "number" ||
-      parsed.user === undefined
-    ) {
+    if (typeof parsed.token !== "string" || typeof parsed.expiresAt !== "number") {
       return null;
     }
     if (parsed.expiresAt <= Date.now()) {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }
-    current = { token: parsed.token, expiresAt: parsed.expiresAt, user: parsed.user };
+    current = { token: parsed.token, expiresAt: parsed.expiresAt };
     return current;
   } catch {
     return null;
@@ -57,7 +52,6 @@ export function setSession(auth: AuthOut) {
   current = {
     token: auth.access_token,
     expiresAt: Date.now() + auth.expires_in * 1000,
-    user: auth.user,
   };
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(current));
 }

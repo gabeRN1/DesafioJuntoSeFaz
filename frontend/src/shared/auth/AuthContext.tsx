@@ -13,6 +13,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export interface AuthContextValue {
   user: User | null;
+  /** Conta de operação (o servidor é quem autoriza). */
+  isAdmin: boolean;
   isReady: boolean;
   sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -33,12 +35,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
 
+  // Ao abrir o site: se há token, a conta é perguntada ao servidor. Nada é inventado
+  // aqui, nem copiado do navegador.
   useEffect(() => {
-    const session = getSession();
-    if (session) {
-      setUser(session.user);
-    }
-    setIsReady(true);
+    let cancelled = false;
+
+    const load = async () => {
+      if (!getSession()) {
+        setIsReady(true);
+        return;
+      }
+      try {
+        const account = await api.getMe();
+        if (!cancelled) setUser(account);
+      } catch {
+        if (!cancelled) {
+          clearSession();
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setIsReady(true);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -70,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isReady, sessionExpired, login, register, logout }}
+      value={{ user, isAdmin: user?.is_admin === true, isReady, sessionExpired, login, register, logout }}
     >
       {children}
     </AuthContext.Provider>

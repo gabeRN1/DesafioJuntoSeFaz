@@ -9,6 +9,9 @@ const CODE_MESSAGES: Record<string, string> = {
   payment_not_found: "Não achamos esse pedido.",
   idempotency_conflict: "Esse pedido já foi registrado de outro jeito. Recomece o checkout.",
   rate_limited: "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
+  forbidden: "Esta conta não pode fazer essa operação.",
+  refund_not_allowed:
+    "O gateway não permite estornar esta cobrança: ela foi baixada manualmente.",
   gateway_error: "O pagamento não passou agora. Tente outra vez em instantes.",
   network_error: "Não conseguimos falar com o servidor. Confira sua conexão e tente de novo.",
   internal_error: "Algo travou do nosso lado. Tente de novo.",

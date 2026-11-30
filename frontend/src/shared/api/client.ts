@@ -92,6 +92,14 @@ export const api = {
     request<PaymentList>(`/payments?page=${page}&page_size=${pageSize}`, { signal }),
   getPayment: (id: string, signal?: AbortSignal) =>
     request<PaymentDetail>(`/payments/${encodeURIComponent(id)}`, { signal }),
+  listAllPayments: (page: number, pageSize: number, signal?: AbortSignal) =>
+    request<PaymentList>(`/admin/payments?page=${page}&page_size=${pageSize}`, { signal }),
+  approvePayment: (id: string) =>
+    request<PaymentDetail>(`/payments/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  cancelPayment: (id: string) =>
+    request<PaymentDetail>(`/payments/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  refundPayment: (id: string) =>
+    request<PaymentDetail>(`/payments/${encodeURIComponent(id)}/refund`, { method: "POST" }),
 } satisfies {
   getProducts: (signal?: AbortSignal) => Promise<Product[]>;
   getProduct: (id: string, signal?: AbortSignal) => Promise<Product>;
@@ -101,6 +109,10 @@ export const api = {
   createPayment: (data: PaymentCreate, key: string) => Promise<PaymentDetail>;
   listPayments: (page: number, pageSize: number, signal?: AbortSignal) => Promise<PaymentList>;
   getPayment: (id: string, signal?: AbortSignal) => Promise<PaymentDetail>;
+  listAllPayments: (page: number, pageSize: number, signal?: AbortSignal) => Promise<PaymentList>;
+  approvePayment: (id: string) => Promise<PaymentDetail>;
+  cancelPayment: (id: string) => Promise<PaymentDetail>;
+  refundPayment: (id: string) => Promise<PaymentDetail>;
 };
 
 export { API_URL };

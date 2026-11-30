@@ -15,6 +15,8 @@ export interface User {
   name: string;
   email: string;
   created_at: string;
+  /** Conta de operação. Vem do servidor; o front só usa para mostrar as ações. */
+  is_admin: boolean;
 }
 
 export interface AuthOut {
