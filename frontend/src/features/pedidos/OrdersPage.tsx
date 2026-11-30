@@ -10,6 +10,7 @@ import { StatusBadge } from "../../shared/ui/StatusBadge";
 import styles from "./OrdersPage.module.css";
 
 const PAGE_SIZE = 10;
+const POLL_INTERVAL_MS = 5000;
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {
   pix: "Pix",
@@ -39,6 +40,13 @@ export function OrdersPage() {
     queryKey: ["payments", page],
     queryFn: ({ signal }) => api.listPayments(page, PAGE_SIZE, signal),
     placeholderData: (previous) => previous,
+    // Enquanto houver pedido pendente na lista, ela continua se atualizando sozinha
+    // (é o que mostra o Pix como pago logo depois da confirmação).
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const hasPending = data?.items.some((item) => item.status === "pending") ?? false;
+      return hasPending ? POLL_INTERVAL_MS : false;
+    },
   });
 
   const payments = paymentsQuery.data;

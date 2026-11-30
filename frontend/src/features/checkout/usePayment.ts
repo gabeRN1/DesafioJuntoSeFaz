@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 
@@ -15,6 +15,16 @@ export function usePayment(id: string | undefined) {
   });
 
   const pending = query.data?.status === "pending";
+  const status = query.data?.status;
+  const lastStatus = useRef(status);
+
+  // Quando o status do pedido muda, o histórico também precisa mudar: a lista de
+  // "Meus pedidos" é invalidada para não mostrar o estado velho.
+  useEffect(() => {
+    if (!status || status === lastStatus.current) return;
+    lastStatus.current = status;
+    void queryClient.invalidateQueries({ queryKey: ["payments"] });
+  }, [status, queryClient]);
 
   useEffect(() => {
     if (!id || !pending) return;
