@@ -1,12 +1,15 @@
 """Conexão com o banco: engine, sessão e Base do SQLAchemy 2(síncrono)"""
 
 from collections.abc import Generator
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+settings = get_settings()
+
+engine = create_engine(settings.database_url, **settings.database_engine_kwargs)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
