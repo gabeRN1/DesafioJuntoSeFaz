@@ -6,7 +6,7 @@
 # A URL do banco (DATABASE_URL) vem do Neon (ver DEPLOY.md).
 services:
   - type: web
-    name: cartucho-api
+    name: desafiojuntosefaz
     runtime: docker
     plan: starter
     dockerfilePath: ./backend/Dockerfile
@@ -24,10 +24,11 @@ services:
       # (https://app.asaas.com, aba Sandbox) e casa com GATEWAY_BASE_URL abaixo.
       - key: GATEWAY_API_KEY
         sync: false
-      # Token do webhook do Asaas (32+ caracteres). O Render gera um; o mesmo valor vai
-      # no painel do Asaas como "token de autenticação" do webhook.
+      # Token do webhook do Asaas (32+ caracteres). Tem que ser o MESMO valor cadastrado
+      # no painel do Asaas como "token de autenticação" do webhook; por isso sync: false.
+      # Valor em uso: o que começa com whsec_ (não fica no repositório).
       - key: GATEWAY_WEBHOOK_TOKEN
-        generateValue: true
+        sync: false
       # Domínio do front na Vercel, sem barra no final. Vários, separados por vírgula.
       - key: CORS_ORIGINS
         sync: false
