@@ -2,13 +2,13 @@
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import GatewayError, IdempotencyConflict, PaymentNotFound
+from app.core.errors import GatewayError, IdempotencyConflict, PaymentNotFound, RefundNotAllowed
 from app.gateways.base import GatewayPaymentRequest, PaymentGateway, PixQrCode
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.schemas.payment import PaymentCreate
@@ -141,6 +141,74 @@ class PaymentService:
             .offset((page - 1) * page_size)
         ).all()
         return list(items), total
+
+    def list_all_payments(self, page: int, page_size: int) -> tuple[list[Payment], int]:
+        """Histórico de todos os clientes. Só a administração usa (para conferir cobranças)."""
+        total = self.db.scalar(select(func.count()).select_from(Payment)) or 0
+        items = self.db.scalars(
+            select(Payment)
+            .order_by(Payment.created_at.desc(), Payment.id.desc())
+            .limit(page_size)
+            .offset((page - 1) * page_size)
+        ).all()
+        return list(items), total
+
+    def approve_payment(self, payment_id: uuid.UUID) -> PaymentResult:
+        """Baixa manual: o gateway marca a cobrança como recebida.
+
+        O status local é atualizado na hora e o webhook do gateway confirma depois
+        (os dois caminhos convergem para o mesmo estado).
+        """
+        payment = self._require_gateway_payment(payment_id)
+        result = self.gateway.receive_payment(
+            payment.gateway_payment_id, payment.amount, self._payment_date(payment)
+        )
+        payment.status = result.status
+        payment.gateway_raw_response = result.raw_response
+        self.db.commit()
+        return PaymentResult(payment, self._pix_for(payment))
+
+    def cancel_payment(self, payment_id: uuid.UUID) -> PaymentResult:
+        """Cancela a cobrança no gateway."""
+        payment = self._require_gateway_payment(payment_id)
+        result = self.gateway.cancel_payment(payment.gateway_payment_id)
+        payment.status = result.status
+        payment.gateway_raw_response = result.raw_response
+        self.db.commit()
+        return PaymentResult(payment, self._pix_for(payment))
+
+    def refund_payment(self, payment_id: uuid.UUID) -> PaymentResult:
+        """Estorna o valor recebido."""
+        payment = self._require_gateway_payment(payment_id)
+        try:
+            result = self.gateway.refund_payment(payment.gateway_payment_id, payment.amount)
+        except GatewayError as exc:
+            # O Asaas só estorna cobrança que ele mesmo processou (Pix/cartão recebidos).
+            # Baixa manual não volta atrás por lá: o erro do gateway é traduzido aqui.
+            if "estornar" in (exc.detail or "").lower():
+                raise RefundNotAllowed() from None
+            raise
+        payment.status = result.status
+        payment.gateway_raw_response = result.raw_response
+        self.db.commit()
+        return PaymentResult(payment, self._pix_for(payment))
+
+    def _require_gateway_payment(self, payment_id: uuid.UUID) -> Payment:
+        """Acha o pagamento para uma ação de operação. Sem id do gateway, não há o que fazer."""
+        payment = self.db.get(Payment, payment_id)
+        if payment is None:
+            raise PaymentNotFound()
+        if not payment.gateway_payment_id:
+            raise GatewayError(detail="pagamento sem id do gateway: nada a operar no Asaas")
+        return payment
+
+    @staticmethod
+    def _payment_date(payment: Payment) -> date:
+        """Dia da compra: é a data que a baixa manual usa."""
+        created = payment.created_at
+        if created.tzinfo is None:  # SQLite devolve datas sem fuso; guardamos tudo em UTC
+            created = created.replace(tzinfo=timezone.utc)
+        return created.date()
 
     def reconcile_orphans(self) -> int:
         """Resolve todos os pagamentos órfãos antigos. Devolve quantos foram resolvidos.
