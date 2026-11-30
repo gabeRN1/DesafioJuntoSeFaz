@@ -1,5 +1,6 @@
 """Gateway Asaas: a única parte do sistema que conhece a API do Asaas."""
 import logging
+import time
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote
@@ -26,6 +27,24 @@ STATUS_MAP: dict[str, PaymentStatus] = {
 
 BILLING_TYPES = {PaymentMethod.PIX: "PIX", PaymentMethod.BOLETO: "BOLETO"}
 DUE_DAYS = {PaymentMethod.PIX: 1, PaymentMethod.BOLETO: 3}
+
+# O QR Code do Pix pode demorar alguns instantes para existir logo após a cobrança ser
+# criada. Retry curto e limitado: o front precisa do QR junto com a resposta do checkout.
+PIX_QR_ATTEMPTS = 3
+PIX_QR_RETRY_DELAY = 0.7  # segundos
+
+
+def _is_pix_qr_retryable(error: GatewayError) -> bool:
+    """Vale repetir a busca do QR Code?
+
+    404 = ainda não está pronto; 5xx ou erro de rede = falha do gateway, vale tentar de
+    novo. 400 é recusa de configuração (conta sem chave Pix): repetir não resolve.
+    """
+    status = error.upstream_status
+    if status is None:
+        return True  # timeout/DNS: pode ser momentâneo
+    return status == 404 or status >= 500
+
 
 def map_status(asaas_status: str) -> PaymentStatus:
     """Traduz o status do Asaas. Desconhecido vira 'pending': nunca aprova sem certeza."""
@@ -115,15 +134,42 @@ class AsaasGateway(PaymentGateway):
         return self._to_gateway_payment(items[0])
 
     def get_pix_qr_code(self, gateway_payment_id: str) -> PixQrCode:
-        data = self._request("GET", f"/payments/{quote(gateway_payment_id, safe='')}/pixQrCode")
-        try:
-            return PixQrCode(
-                image_base64=data["encodedImage"],
-                copy_paste=data["payload"],
-                expiration_date=data.get("expirationDate"),
-            )
-        except KeyError as exc:
-            raise GatewayError(detail=f"QR Code sem o campo {exc}") from exc
+        """Busca o QR Code do Pix (imagem base64 + código copia-e-cola).
+
+        Logo depois de criar a cobrança, o QR pode ainda não estar pronto: nesse caso o
+        Asaas responde 404. Aqui há retry curto, porque o front precisa do QR na mesma
+        resposta do checkout. Recusa de configuração (400, por exemplo conta sem chave
+        Pix) não é retentada: repetir não resolve.
+        """
+        path = f"/payments/{quote(gateway_payment_id, safe='')}/pixQrCode"
+        last_error: GatewayError | None = None
+
+        for attempt in range(1, PIX_QR_ATTEMPTS + 1):
+            try:
+                data = self._request("GET", path)
+            except GatewayError as exc:
+                last_error = exc
+                if not _is_pix_qr_retryable(exc) or attempt == PIX_QR_ATTEMPTS:
+                    raise
+                logger.info(
+                    "QR Code do Pix ainda não pronto (tentativa %d/%d): %s",
+                    attempt,
+                    PIX_QR_ATTEMPTS,
+                    exc.detail,
+                )
+                time.sleep(PIX_QR_RETRY_DELAY)
+                continue
+
+            try:
+                return PixQrCode(
+                    image_base64=data["encodedImage"],
+                    copy_paste=data["payload"],
+                    expiration_date=data.get("expirationDate"),
+                )
+            except KeyError as exc:
+                raise GatewayError(detail=f"QR Code sem o campo {exc}") from exc
+
+        raise last_error or GatewayError(detail="QR Code do Pix indisponível")
 
     def receive_payment(
         self, gateway_payment_id: str, amount_cents: int, payment_date: date
@@ -173,7 +219,7 @@ class AsaasGateway(PaymentGateway):
 
         if response.is_error:
             detail = f"{method} {path} -> {response.status_code}: {_error_descriptions(response)}"
-            raise GatewayError(detail=detail)
+            raise GatewayError(detail=detail, upstream_status=response.status_code)
 
         try:
             data = response.json()

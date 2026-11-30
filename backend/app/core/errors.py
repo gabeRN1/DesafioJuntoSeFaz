@@ -77,6 +77,17 @@ class GatewayError(AppError):
     code = "gateway_error"
     message = "Não foi possível processar o pagamento agora. Tente novamente."
 
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        detail: str | None = None,
+        upstream_status: int | None = None,
+    ) -> None:
+        super().__init__(message, detail=detail)
+        # Status devolvido pelo gateway (404 = recurso ainda não pronto, por exemplo).
+        # Só para decisão interna (retry); nunca vai para o cliente.
+        self.upstream_status = upstream_status
 
 
 class Forbidden(AppError):
