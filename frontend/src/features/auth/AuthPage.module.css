@@ -1,0 +1,99 @@
+.page {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--sp-6) 0 var(--sp-8);
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0 0 var(--sp-1);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  letter-spacing: -0.03em;
+  line-height: 0.94;
+  margin-bottom: var(--sp-4);
+}
+
+.notice {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--state-expired);
+  border-left: 3px solid var(--state-expired);
+  padding-left: var(--sp-3);
+  margin: 0 0 var(--sp-4);
+}
+
+.formError {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--state-failed);
+  border-left: 3px solid var(--state-failed);
+  padding-left: var(--sp-3);
+  margin: 0 0 var(--sp-4);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+
+.input {
+  width: 100%;
+  border: var(--line-w) solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.inputError {
+  border-color: var(--state-failed);
+}
+
+.errorText {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--state-failed);
+}
+
+.toggle {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.foot {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  margin-top: var(--sp-5);
+}
