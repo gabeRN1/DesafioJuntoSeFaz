@@ -264,11 +264,22 @@ export function PaymentPage() {
           </section>
         )}
 
+        {pending && payment.method === "pix" && isAdmin && (
+          <p className={styles.adminHint}>
+            Para simular o Pix pago (ou confirmar o recebimento), use a ação de operação
+            abaixo. A tela continua consultando o gateway sozinha.
+          </p>
+        )}
+
         {!pending && <FinalState payment={payment} />}
 
         {isAdmin && (
           <section className={styles.adminBlock}>
-            <AdminActions paymentId={payment.id} status={payment.status} />
+            <AdminActions
+              paymentId={payment.id}
+              status={payment.status}
+              method={payment.method}
+            />
           </section>
         )}
 

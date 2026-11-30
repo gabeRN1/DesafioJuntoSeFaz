@@ -96,7 +96,7 @@ export function AdminPage() {
                 <span className={styles.rowAmount}>{currency(item.amount)}</span>
                 <StatusBadge status={item.status} compact />
               </div>
-              <AdminActions paymentId={item.id} status={item.status} />
+              <AdminActions paymentId={item.id} status={item.status} method={item.method} />
             </li>
           ))}
         </ul>

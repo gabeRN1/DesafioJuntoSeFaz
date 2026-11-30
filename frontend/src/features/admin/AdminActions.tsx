@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 import { errorMessage } from "../../shared/api/errors";
-import type { PaymentDetail, PaymentStatus } from "../../shared/api/types";
+import type { PaymentDetail, PaymentMethod, PaymentStatus } from "../../shared/api/types";
 import { Button } from "../../shared/ui/Button";
 import styles from "./AdminActions.module.css";
 
@@ -40,6 +40,21 @@ const ACTIONS: Record<Action, ActionSpec> = {
   },
 };
 
+/** No Pix, a baixa manual é a simulação do pagamento pago (o gateway não processa o Pix
+ *  no sandbox). O rótulo deixa isso explícito sem inventar ambiente. */
+const APPROVE_BY_METHOD: Record<PaymentMethod, { label: string; confirmLabel: string; question: string }> = {
+  pix: {
+    label: "Simular Pix pago",
+    confirmLabel: "Confirmar Pix pago",
+    question: "Confirmar que o Pix foi pago?",
+  },
+  boleto: {
+    label: "Confirmar boleto pago",
+    confirmLabel: "Confirmar pagamento",
+    question: "Confirmar que o boleto foi pago?",
+  },
+};
+
 function actionsFor(status: PaymentStatus): Action[] {
   if (status === "pending") return ["approve", "cancel"];
   if (status === "approved") return ["refund"];
@@ -49,13 +64,14 @@ function actionsFor(status: PaymentStatus): Action[] {
 interface AdminActionsProps {
   paymentId: string;
   status: PaymentStatus;
+  method?: PaymentMethod;
 }
 
 /**
  * Ações de operação sobre uma cobrança. O botão é o pedido: quem autoriza é o servidor,
  * que recusa a operação se a conta não for de operação.
  */
-export function AdminActions({ paymentId, status }: AdminActionsProps) {
+export function AdminActions({ paymentId, status, method }: AdminActionsProps) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<Action | null>(null);
 
@@ -76,14 +92,21 @@ export function AdminActions({ paymentId, status }: AdminActionsProps) {
     return <span className={styles.nothing}>Sem ação disponível</span>;
   }
 
+  const labelFor = (action: Action): ActionSpec => {
+    const spec = ACTIONS[action];
+    if (action !== "approve" || !method) return spec;
+    const byMethod = APPROVE_BY_METHOD[method];
+    return { ...spec, ...byMethod };
+  };
+
   return (
     <div className={styles.actions}>
       <p className={styles.question}>
-        {confirming ? ACTIONS[confirming].question : "Operação"}
+        {confirming ? labelFor(confirming).question : "Operação"}
       </p>
       <div className={styles.buttons}>
         {actions.map((action) => {
-          const spec = ACTIONS[action];
+          const spec = labelFor(action);
           const isConfirming = confirming === action;
           return (
             <Button
