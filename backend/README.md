@@ -536,21 +536,38 @@ python -m scripts.asaas_smoke_test find <id-do-pagamento>  # busca por externalR
 
 ## 15. Deploy
 
+O passo a passo completo (Neon + Render + Vercel, com checklist e problemas comuns)
+está em **[DEPLOY.md](DEPLOY.md)**. Resumo:
+
 **Frontend (Vercel)**
 
 1. Importe o repositório na Vercel (**Add New → Project**).
-2. Em **Root Directory**, selecione `frontend` (o preset Vite é detectado automaticamente).
+2. Em **Settings → Build & Deployment → Root Directory**, escolha `frontend`. É esse
+   ajuste que aponta a build para a pasta certa: a Vercel não aceita `rootDirectory`
+   dentro do `vercel.json` e lê só o arquivo de configuração da Root Directory
+   (`frontend/vercel.json`).
 3. Em **Environment Variables**, defina `VITE_API_URL` com a URL pública do backend.
 4. Faça o deploy e copie a URL gerada.
 
-**Backend**
+**Backend (Render)**
 
-O backend pode ser publicado em qualquer serviço que rode containers Docker (Render, Railway, Fly.io etc.), com um PostgreSQL gerenciado:
+1. **New → Blueprint** apontando para o repositório: o Render lê o `render.yaml` e cria o serviço.
+2. Preencha `DATABASE_URL` (Neon, URL *pooled*), `GATEWAY_API_KEY` e `CORS_ORIGINS`.
+3. Na subida, a imagem roda `alembic upgrade head`, sincroniza o catálogo e sobe a API (`$PORT`).
 
-1. Defina as variáveis de ambiente da [seção 8](#8-configuração-das-variáveis-de-ambiente) no painel do serviço (nunca no repositório).
-2. Adicione a URL do frontend em `CORS_ORIGINS`.
-3. Se o serviço usar proxy reverso, configure `TRUSTED_PROXIES` para que o rate limit enxergue o IP real.
-4. Cadastre a URL do webhook no painel do Asaas ([seção 7.6](#76-configurando-o-webhook-no-asaas)).
+**Banco (Neon)**
+
+A URL do Neon (`postgresql://...-pooler.../neondb?sslmode=require`) é normalizada pela
+API: o esquema vira `postgresql+psycopg://` e os parâmetros que o driver não entende
+(`pgbouncer=true`) são removidos. O `sslmode=require` é preservado porque o Neon exige TLS.
+
+**Depois de subir**
+
+- `GET /health` (health check do Render) e `GET /health/ready` (verifica também o banco).
+- `CORS_ORIGINS` precisa conter o domínio do front, sem barra no final.
+- `TRUSTED_PROXIES=*` para o rate limit enxergar o IP real atrás do proxy do Render.
+- Cadastre `https://SUA-API/webhooks/asaas` no painel do Asaas com o mesmo
+  `GATEWAY_WEBHOOK_TOKEN` ([seção 7.6](#76-configurando-o-webhook-no-asaas)).
 
 ## 16. Utilização de inteligência artificial
 

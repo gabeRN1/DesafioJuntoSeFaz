@@ -176,10 +176,24 @@ O backend é a fonte da verdade. O que mudou na implementação:
 
 ## Publicação na Vercel
 
+O `vercel.json` desta pasta (`frontend/vercel.json`) já traz a configuração:
+
 - Build command: `npm run build`
 - Output directory: `dist`
-- Variável de ambiente: `VITE_API_URL` apontando para a API pública
-- `vercel.json` reescreve todas as rotas para `index.html` (SPA)
+- Install command: `npm ci`
+- Rewrite de todas as rotas para `index.html` (SPA)
+- Headers de segurança (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`,
+  `Permissions-Policy`) e cache de 1 ano nos assets com hash no nome
+
+No projeto da Vercel, a pasta `frontend` precisa ser a **Root Directory**
+(Settings → Build & Deployment → Root Directory). A Vercel recusa `rootDirectory`
+dentro do `vercel.json` e lê só o arquivo de configuração da Root Directory — por
+isso existe só este, e não uma cópia na raiz do repositório.
+
+Variável de ambiente (a única): `VITE_API_URL` apontando para a API pública
+(`https://SUA-API.onrender.com`, sem barra no final).
+
+O passo a passo com Render e Neon está em [../DEPLOY.md](../DEPLOY.md).
 
 ## Acessibilidade
 
