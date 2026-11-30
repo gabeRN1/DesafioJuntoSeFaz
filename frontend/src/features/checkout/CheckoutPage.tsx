@@ -20,6 +20,12 @@ const METHODS: { value: PaymentMethod; label: string; hint: string }[] = [
   { value: "boleto", label: "Boleto", hint: "Compensação em até 3 dias úteis." },
 ];
 
+/** billingType é como o gateway nomeia o método (PIX/BOLETO). */
+const BILLING_TYPE: Record<PaymentMethod, "PIX" | "BOLETO"> = {
+  pix: "PIX",
+  boleto: "BOLETO",
+};
+
 function CheckoutSkeleton() {
   return (
     <div className={styles.page} aria-busy="true" aria-label="Carregando checkout">
@@ -112,6 +118,7 @@ export function CheckoutPage() {
       customer_email: cleanEmail,
       customer_cpf: cpfDigits,
       method,
+      billingType: BILLING_TYPE[method],
     };
 
     // A assinatura muda quando o jogo ou os dados mudam: aí nasce outra chave.
