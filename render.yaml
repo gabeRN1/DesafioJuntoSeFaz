@@ -1,0 +1,52 @@
+# Blueprint do Render: sobe a API do Cartucho.
+#
+# Uso: no Render, "New" > "Blueprint" > apontar para este repositório.
+# O Render lê este arquivo e cria o serviço web com as variáveis abaixo.
+#
+# A URL do banco (DATABASE_URL) vem do Neon (ver DEPLOY.md).
+services:
+  - type: web
+    name: cartucho-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Neon: use a URL "pooled" (host com -pooler) para não estourar o limite de conexões.
+      - key: DATABASE_URL
+        sync: false
+      # Gerada pelo Render (64 caracteres). Pode trocar por uma gerada por você.
+      - key: SECRET_KEY
+        generateValue: true
+      # Chave da API do Asaas. O projeto usa o sandbox: a chave é do ambiente Sandbox
+      # (https://app.asaas.com, aba Sandbox) e casa com GATEWAY_BASE_URL abaixo.
+      - key: GATEWAY_API_KEY
+        sync: false
+      # Token do webhook do Asaas (32+ caracteres). O Render gera um; o mesmo valor vai
+      # no painel do Asaas como "token de autenticação" do webhook.
+      - key: GATEWAY_WEBHOOK_TOKEN
+        generateValue: true
+      # Domínio do front na Vercel, sem barra no final. Vários, separados por vírgula.
+      - key: CORS_ORIGINS
+        sync: false
+      # O Render chega por proxy: confiar em X-Forwarded-For para o rate limit ver o IP real.
+      - key: TRUSTED_PROXIES
+        value: "*"
+      # Sandbox do Asaas (o projeto é uma demonstração de portfólio).
+      # Em produção: https://api.asaas.com/v3 com a chave de produção.
+      - key: GATEWAY_BASE_URL
+        value: https://api-sandbox.asaas.com/v3
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 60
+      # Pool do banco: pequeno de propósito, porque o Neon serverless é limitado.
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_RECYCLE
+        value: "1800"
+      # Quantos processos uvicorn sobem no mesmo container.
+      - key: WEB_CONCURRENCY
+        value: "1"
