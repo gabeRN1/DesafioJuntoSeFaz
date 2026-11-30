@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request
 
 from app.core.config import get_settings
-from app.core.deps import CurrentUser, get_payment_service
+from app.core.deps import CurrentAdmin, CurrentUser, get_payment_service
 from app.core.rate_limit import limiter
 from app.schemas.payment import (
     PaymentCreate,
@@ -83,3 +83,41 @@ def get_payment(
 ) -> PaymentDetailOut:
     """Consulta um pagamento do usuário; se estiver pendente, reconsulta o gateway."""
     return _to_detail(service.get_payment(payment_id, user.id))
+
+
+# Ações de operação. Só a conta de administração alcança estas rotas: o servidor
+# confere a permissão, o front só mostra os botões.
+
+
+@router.post("/{payment_id}/approve", response_model=PaymentDetailOut)
+def approve_payment(
+    payment_id: uuid.UUID,
+    admin: CurrentAdmin,
+    service: ServiceDep,
+) -> PaymentDetailOut:
+    """Baixa manual: marca a cobrança como recebida no gateway.
+
+    No Asaas isso é o "confirmar recebimento em dinheiro". O gateway avisa o resto
+    do sistema por webhook, que confirma o mesmo estado.
+    """
+    return _to_detail(service.approve_payment(payment_id))
+
+
+@router.post("/{payment_id}/cancel", response_model=PaymentDetailOut)
+def cancel_payment(
+    payment_id: uuid.UUID,
+    admin: CurrentAdmin,
+    service: ServiceDep,
+) -> PaymentDetailOut:
+    """Cancela a cobrança no gateway."""
+    return _to_detail(service.cancel_payment(payment_id))
+
+
+@router.post("/{payment_id}/refund", response_model=PaymentDetailOut)
+def refund_payment(
+    payment_id: uuid.UUID,
+    admin: CurrentAdmin,
+    service: ServiceDep,
+) -> PaymentDetailOut:
+    """Estorna o valor recebido."""
+    return _to_detail(service.refund_payment(payment_id))
