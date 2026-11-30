@@ -42,6 +42,9 @@ class UserOut(BaseModel):
     name: str
     email: str
     created_at: datetime
+    # Conta de operação. O front só usa isso para mostrar (ou não) as ações de admin:
+    # quem autoriza é o servidor.
+    is_admin: bool = False
 
 
 class AuthOut(BaseModel):
