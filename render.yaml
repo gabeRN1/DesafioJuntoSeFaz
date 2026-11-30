@@ -8,7 +8,10 @@ services:
   - type: web
     name: desafiojuntosefaz
     runtime: docker
-    plan: starter
+    # Plano free: o suficiente para a demonstração. O serviço hiberna após 15 min sem
+    # tráfego (o front continua funcionando porque o status do Pix é reconsultado ao
+    # gateway). Para o webhook chegar sempre, use um plano pago.
+    plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
@@ -17,9 +20,9 @@ services:
       # Neon: use a URL "pooled" (host com -pooler) para não estourar o limite de conexões.
       - key: DATABASE_URL
         sync: false
-      # Gerada pelo Render (64 caracteres). Pode trocar por uma gerada por você.
+      # 32+ caracteres aleatórios: python -c "import secrets; print(secrets.token_urlsafe(48))"
       - key: SECRET_KEY
-        generateValue: true
+        sync: false
       # Chave da API do Asaas. O projeto usa o sandbox: a chave é do ambiente Sandbox
       # (https://app.asaas.com, aba Sandbox) e casa com GATEWAY_BASE_URL abaixo.
       - key: GATEWAY_API_KEY
