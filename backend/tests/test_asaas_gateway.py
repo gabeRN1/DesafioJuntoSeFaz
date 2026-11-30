@@ -6,7 +6,7 @@ import pytest
 import respx
 
 from app.core.errors import GatewayError
-from app.gateways.asaas import AsaasGateway, map_status, to_reais
+from app.gateways.asaas import PIX_QR_ATTEMPTS, AsaasGateway, map_status, to_reais
 from app.gateways.base import GatewayPaymentRequest
 from app.models.payment import PaymentMethod, PaymentStatus
 
@@ -173,13 +173,56 @@ def test_qr_code_missing_fields_becomes_gateway_error(gateway, body):
             gateway.get_pix_qr_code("pay_1")
 
 
-def test_qr_code_api_error_becomes_gateway_error(gateway):
+def test_qr_code_api_error_becomes_gateway_error(gateway, monkeypatch):
+    monkeypatch.setattr("app.gateways.asaas.PIX_QR_RETRY_DELAY", 0)
     with respx.mock(base_url=BASE) as mock:
         mock.get("/payments/pay_x/pixQrCode").mock(
             return_value=httpx.Response(404, json={"errors": [{"description": "não encontrada"}]})
         )
         with pytest.raises(GatewayError):
             gateway.get_pix_qr_code("pay_x")
+
+
+def test_qr_code_not_ready_is_retried_until_it_exists(gateway, monkeypatch):
+    """Logo após criar a cobrança o QR pode ainda não existir: o gateway tenta de novo."""
+    monkeypatch.setattr("app.gateways.asaas.PIX_QR_RETRY_DELAY", 0)
+    body = {"encodedImage": "aGVsbG8=", "payload": "PIX", "expirationDate": None}
+    with respx.mock(base_url=BASE) as mock:
+        route = mock.get("/payments/pay_1/pixQrCode").mock(
+            side_effect=[
+                httpx.Response(404, json={"errors": [{"description": "ainda não gerado"}]}),
+                httpx.Response(200, json=body),
+            ]
+        )
+        qr = gateway.get_pix_qr_code("pay_1")
+
+    assert qr.copy_paste == "PIX"
+    assert route.call_count == 2
+
+
+def test_qr_code_gives_up_after_the_configured_attempts(gateway, monkeypatch):
+    monkeypatch.setattr("app.gateways.asaas.PIX_QR_RETRY_DELAY", 0)
+    with respx.mock(base_url=BASE) as mock:
+        route = mock.get("/payments/pay_1/pixQrCode").mock(
+            return_value=httpx.Response(404, json={"errors": [{"description": "ainda não"}]})
+        )
+        with pytest.raises(GatewayError):
+            gateway.get_pix_qr_code("pay_1")
+
+    assert route.call_count == PIX_QR_ATTEMPTS
+
+
+def test_qr_code_refusal_is_not_retried(gateway, monkeypatch):
+    """400 é recusa de configuração (conta sem chave Pix): repetir não resolve."""
+    monkeypatch.setattr("app.gateways.asaas.PIX_QR_RETRY_DELAY", 0)
+    with respx.mock(base_url=BASE) as mock:
+        route = mock.get("/payments/pay_1/pixQrCode").mock(
+            return_value=httpx.Response(400, json={"errors": [{"description": "sem chave Pix"}]})
+        )
+        with pytest.raises(GatewayError):
+            gateway.get_pix_qr_code("pay_1")
+
+    assert route.call_count == 1
 
 
 def test_find_payment_by_reference_returns_mapped_payment(gateway):

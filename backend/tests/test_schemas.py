@@ -2,6 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
+from app.models.payment import PaymentMethod
 from app.schemas.payment import PaymentCreate
 
 VALID = {
@@ -53,3 +54,45 @@ def test_amount_sent_by_client_is_rejected():
 
 def test_cpf_is_not_exposed_in_repr():
     assert "12345678909" not in repr(make())
+
+
+# ---------- billingType (apelido no vocabulário do gateway) ----------
+
+
+def test_billing_type_alone_defines_the_method():
+    payload = {**VALID, "billingType": "PIX"}
+    payload.pop("method")
+    assert PaymentCreate(**payload).payment_method == PaymentMethod.PIX
+
+
+@pytest.mark.parametrize(
+    ("billing_type", "expected"),
+    [("PIX", PaymentMethod.PIX), ("BOLETO", PaymentMethod.BOLETO)],
+)
+def test_billing_type_values_are_mapped(billing_type, expected):
+    payload = {**VALID}
+    payload.pop("method")
+    payload["billingType"] = billing_type
+    assert PaymentCreate(**payload).payment_method == expected
+
+
+def test_method_and_billing_type_can_agree():
+    payload = make(billingType="PIX")
+    assert payload.payment_method == PaymentMethod.PIX
+
+
+def test_method_and_billing_type_cannot_disagree():
+    with pytest.raises(ValidationError):
+        make(billingType="BOLETO")
+
+
+def test_method_is_required_one_way_or_another():
+    payload = {**VALID}
+    payload.pop("method")
+    with pytest.raises(ValidationError):
+        PaymentCreate(**payload)
+
+
+def test_unknown_billing_type_is_rejected():
+    with pytest.raises(ValidationError):
+        make(billingType="CARTAO")

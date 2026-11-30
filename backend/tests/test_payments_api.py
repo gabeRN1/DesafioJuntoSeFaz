@@ -129,6 +129,59 @@ def test_client_cannot_send_the_amount(client, gateway, auth_headers):
     assert gateway.create_calls == 0
 
 
+# ---------- método: "method" ou "billingType" ----------
+
+
+def test_billing_type_pix_is_accepted_and_returns_the_qr_code(client, gateway, auth_headers):
+    body = {key: value for key, value in BODY.items() if key != "method"}
+    body["billingType"] = "PIX"
+
+    response = client.post("/payments", json=body, headers=auth_headers)
+
+    assert response.status_code == 201
+    assert response.json()["method"] == "pix"
+    assert response.json()["pix"]["copy_paste"] == "PIX-COPIA-E-COLA"
+    assert gateway.last_request.method.value == "pix"
+
+
+def test_billing_type_boleto_is_accepted(client, gateway, auth_headers):
+    body = {key: value for key, value in BODY.items() if key != "method"}
+    body["billingType"] = "BOLETO"
+
+    response = client.post("/payments", json=body, headers=auth_headers)
+
+    assert response.status_code == 201
+    assert response.json()["method"] == "boleto"
+    assert response.json()["pix"] is None  # boleto não tem QR Code
+
+
+def test_method_and_billing_type_cannot_disagree(client, gateway, auth_headers):
+    response = client.post("/payments", json={**BODY, "billingType": "BOLETO"}, headers=auth_headers)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert gateway.create_calls == 0
+
+
+def test_method_is_required(client, gateway, auth_headers):
+    body = {key: value for key, value in BODY.items() if key != "method"}
+
+    response = client.post("/payments", json=body, headers=auth_headers)
+
+    assert response.status_code == 422
+    assert gateway.create_calls == 0
+
+
+def test_qr_code_failure_does_not_break_the_payment(client, gateway, auth_headers):
+    """QR Code indisponível não derruba o pedido: ele continua valendo e o front repete."""
+    gateway.qr_error = GatewayError(detail="QR Code ainda não gerado", upstream_status=404)
+
+    response = client.post("/payments", json=BODY, headers=auth_headers)
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending"
+    assert response.json()["pix"] is None
+
 
 def test_invalid_cpf_is_rejected(client, auth_headers):
     response = client.post(
