@@ -14,6 +14,25 @@
 
 ---
 
+## 🖼️ Prints
+
+| Vitrine | Página do jogo |
+| --- | --- |
+| ![Catálogo com os 12 jogos, filtro por busca, gênero e ano](prints/catalogo.png) | ![Página do jogo com a capa, gênero, plataforma, ano e o preço que o servidor definiu](prints/pagina-do-jogo.png) |
+| **Catálogo** — os 12 jogos vindos da API, com busca e filtros. | **Página do jogo** — preço e disponibilidade decididos pelo servidor. |
+
+| Checkout | Recibo do pedido |
+| --- | --- |
+| ![Checkout com os dados do cliente, validação de CPF e a escolha entre Pix e boleto](prints/checkout.png) | ![Recibo do pedido pago com o botão de estornar da conta de operação](prints/recibo-aprovado.png) |
+| **Checkout** — validação de CPF no navegador e escolha do método. | **Recibo** — pagamento aprovado, com as ações de operação. |
+
+| Meus pedidos | Operação |
+| --- | --- |
+| ![Histórico de pedidos com o status de cada cobrança](prints/meus-pedidos.png) | ![Fila de cobranças da conta de operação com as ações de estornar e cancelar](prints/operacao.png) |
+| **Meus pedidos** — histórico com o status atualizado. | **Operação** — fila de cobranças e ações sobre cada uma. |
+
+---
+
 ## 📑 Sumário
 
 1. [Sobre o projeto](#1-sobre-o-projeto)

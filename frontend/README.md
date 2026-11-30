@@ -6,6 +6,12 @@ Interface em português do Brasil, com cara de revista de games impressa e recib
 O front consome a API que já existe em `../backend`. Ele não tem banco, não guarda segredo
 e só conversa com a API por `VITE_API_URL`.
 
+## Printes
+
+| Vitrine | Página do jogo | Checkout | Recibo | Meus pedidos | Operação |
+| --- | --- | --- | --- | --- | --- |
+| ![Catálogo com os 12 jogos, filtro por busca, gênero e ano](../prints/catalogo.png) | ![Página do jogo com a capa, gênero, plataforma, ano e o preço que o servidor definiu](../prints/pagina-do-jogo.png) | ![Checkout com os dados do cliente, validação de CPF e a escolha entre Pix e boleto](../prints/checkout.png) | ![Recibo do pedido pago com o botão de estornar da conta de operação](../prints/recibo-aprovado.png) | ![Histórico de pedidos com o status de cada cobrança](../prints/meus-pedidos.png) | ![Fila de cobranças da conta de operação com as ações de estornar e cancelar](../prints/operacao.png) |
+
 ## Stack
 
 - React 18 + TypeScript + Vite
