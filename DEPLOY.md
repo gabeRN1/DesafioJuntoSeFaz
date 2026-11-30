@@ -70,7 +70,39 @@ Notas:
 
 ## 2. Render (API)
 
-### 2.1 Pelo blueprint (recomendado)
+O serviço pode ser criado de duas formas. O **plano free** é o suficiente para a
+demonstração (com as limitações descritas em [2.4](#24-plano-free-o-que-muda)).
+
+### 2.1 Pela dashboard (New → Web Service)
+
+1. No Render: **New → Web Service** → repositório.
+2. **Runtime: Docker**. **Dockerfile Path: `./backend/Dockerfile`**.
+   **Docker Context Path: `./backend`**.
+3. **Health Check Path: `/health`**.
+4. **Plan: Free** (0,1 CPU / 512 MB). O plano pago só muda o tempo de resposta e a
+   hibernação — ver [2.4](#24-plano-free-o-que-muda).
+5. **Environment Variables** (todas):
+
+   | Variável | Valor |
+   | --- | --- |
+   | `DATABASE_URL` | a URL pooled do Neon (passo 1) |
+   | `SECRET_KEY` | 32+ caracteres: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+   | `GATEWAY_API_KEY` | chave da API do Asaas **sandbox** |
+   | `GATEWAY_WEBHOOK_TOKEN` | **o mesmo** token cadastrado no painel do Asaas (32+ caracteres, começa com `whsec_`) |
+   | `CORS_ORIGINS` | `https://desafio-junto-se-faz.vercel.app` (sem barra final) |
+   | `TRUSTED_PROXIES` | `*` |
+   | `GATEWAY_BASE_URL` | `https://api-sandbox.asaas.com/v3` |
+   | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` |
+   | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `5` / `5` |
+   | `DB_POOL_RECYCLE` | `1800` |
+   | `WEB_CONCURRENCY` | `1` |
+
+   Sem `SECRET_KEY` e sem `GATEWAY_WEBHOOK_TOKEN` válidos a API **não sobe**: o
+   `Settings` valida os dois no boot e derruba o processo. O token do webhook tem que
+   ter 32+ caracteres (regra do Asaas) e ser **idêntico** ao que está no painel do
+   Asaas — um caractere diferente e o webhook responde 401.
+
+### 2.2 Pelo blueprint (opcional)
 
 1. No Render: **New → Blueprint** e aponte para o repositório.
 2. O Render lê o `render.yaml` da raiz e cria o serviço `desafiojuntosefaz`.
@@ -79,22 +111,15 @@ Notas:
    | Variável | Valor |
    | --- | --- |
    | `DATABASE_URL` | a URL pooled do Neon (passo 1) |
-   | `GATEWAY_API_KEY` | chave da API do Asaas (`GATEWAY_BASE_URL` sandbox ou produção) |
+   | `GATEWAY_API_KEY` | chave da API do Asaas (sandbox) |
    | `CORS_ORIGINS` | domínio do front na Vercel, sem barra: `https://desafio-junto-se-faz.vercel.app` |
+   | `GATEWAY_WEBHOOK_TOKEN` | o mesmo token do painel do Asaas (32+ caracteres) |
 
-   `SECRET_KEY` e `GATEWAY_WEBHOOK_TOKEN` o Render gera sozinho (valores aleatórios
-   seguros). Se preferir controlá-los, troque por `sync: false` e use
-   `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   `SECRET_KEY` o Render gera sozinho (valor aleatório e seguro). Para o blueprint
+   servir de espelho do que foi feito na dashboard, troque o `plan: starter` por
+   `plan: free` e o `SECRET_KEY` por `sync: false`.
 4. **Create Blueprint**. O primeiro deploy compila a imagem, roda
    `alembic upgrade head`, sincroniza o catálogo e sobe a API.
-
-### 2.2 Pela dashboard (sem blueprint)
-
-1. **New → Web Service** → repositório.
-2. Runtime: **Docker**. Context: `./backend`. Dockerfile: `./backend/Dockerfile`.
-3. Health check path: `/health`.
-4. Plane: **Starter** (o plano free hiberna o serviço e derruba o webhook do Asaas).
-5. As mesmas variáveis de ambiente da tabela acima.
 
 ### 2.3 O que acontece na subida
 
@@ -123,6 +148,25 @@ Variáveis que valem ajustar:
 | `DB_POOL_RECYCLE` | `1800` | recicla conexões antigas (Neon derruba conexões ociosas) |
 | `TRUSTED_PROXIES` | `*` | confia em `X-Forwarded-For` para o rate limit ver o IP real |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | validade do token de sessão |
+
+### 2.4 Plano free: o que muda
+
+O plano **Free** (0,1 CPU / 512 MB) roda o projeto inteiro, com três efeitos
+práticos:
+
+| Efeito | Como fica | Contorno |
+| --- | --- | --- |
+| **Hiberna após 15 min sem tráfego** | a próxima requisição acorda o serviço e leva ~1 min (o Render mostra uma página de carregamento nesse intervalo) | é o comportamento normal do front: a vitrine abre, a API responde e o polling de 5 s continua |
+| **O webhook do Asaas chega com o serviço dormindo** | o Asaas tenta entregar e falha; ele reenvia e penaliza a fila do webhook | o status **ainda** muda: `GET /payments/{id}` reconsulta o gateway (seção [4.2](#42-webhook-do-asaas)) — o webhook só é o atalho que muda o status sozinho |
+| **Sem Shell no painel** | não dá para rodar `python -m scripts.create_admin` dentro do Render | rode o script **localmente** apontando para o mesmo Neon (seção [4.3](#43-conta-de-operação)) — o banco é o mesmo, então a conta vale para a API no Render |
+
+Além disso: 750 horas de instância por mês por workspace (uma instância sempre
+ligada passaria de 720 h, mas a hibernação mantém o consumo bem abaixo), sem disco
+persistente (o banco é no Neon, então nada se perde) e sem escalonamento (uma
+instância só, `WEB_CONCURRENCY=1`).
+
+Se um dia o projeto virar produto, o plano pago (`starter`) resolve a hibernação e o
+webhook passa a funcionar de ponta a ponta sem depender do polling.
 
 ---
 
@@ -194,12 +238,15 @@ Render.
 1. No painel do Asaas (**Sandbox**, o mesmo da `GATEWAY_API_KEY`), cadastre um webhook:
    - URL: `https://desafiojuntosefaz.onrender.com/webhooks/asaas`
    - Token de autenticação: **o mesmo valor** de `GATEWAY_WEBHOOK_TOKEN` no Render
+     (32+ caracteres, começa com `whsec_` — um caractere diferente e o webhook
+     responde 401)
    - Eventos: cobrança (pagamento confirmado, cancelado, estornado, vencido).
 2. Teste: o Asaas sandbox tem um botão de simular pagamento na tela da cobrança. O
    front recebe o webhook e muda o status para "Aprovado" em alguns segundos.
 
 Sem webhook, o status ainda muda: `GET /payments/{id}` reconsulta o gateway. O webhook
-é o que faz o status mudar sozinho.
+é o que faz o status mudar sozinho — e, no plano free, ele chega só quando o serviço
+está acordado (veja [2.4](#24-plano-free-o-que-muda)).
 
 ### 4.3 Conta de operação
 
@@ -207,10 +254,13 @@ Quem aprova, cancela e estorna é uma conta com `is_admin` no banco. Ela é cria
 servidor, não pelo front:
 
 ```bash
-# no console do Render (Shell) ou localmente apontando para o mesmo banco:
 cd backend
 DATABASE_URL="<url do neon>" python -m scripts.create_admin "op@cartucho.com.br" "<senha de pelo menos 8 caracteres>"
 ```
+
+Rode **localmente** apontando para o mesmo Neon (é o mesmo banco do Render, então a
+conta vale para a API publicada). No plano free o Render não dá Shell, então esse é o
+caminho — ou, se o serviço for pago, o console do Render serve ao mesmo purpose.
 
 A senha não fica no repositório: defina uma no deploy e guarde-a com você. Se
 esquecer, o script troca a senha da conta existente:
@@ -296,3 +346,6 @@ recompila com o `VITE_API_URL` que estiver no ambiente da Vercel.
 | Front abre, mas toda tela dá erro e o console mostra `GET /products 404` no domínio da Vercel | `VITE_API_URL` vazia (a variável existe, mas sem valor) | preencha `VITE_API_URL` com a URL da API e faça **redeploy** |
 | Rota da SPA dá 404 (`/pedidos`, `/pedido/1`) | `cleanUrls` ligado: a Vercel tira o `.html` do destino do rewrite | deixe `cleanUrls` fora do `vercel.json` (o destino continua `/index.html`) |
 | `404 Not Found` com `x-render-routing: no-server` | não existe serviço nesse domínio | o nome do serviço no Render define o domínio; confira em **Settings → Public URL** |
+| A API não sobe: `SECRET_KEY inválida` / `GATEWAY_WEBHOOK_TOKEN precisa ter 32+ caracteres` | variável faltando ou curta demais no painel do Render | `SECRET_KEY`: `secrets.token_urlsafe(48)`; token do webhook: 32+ caracteres, **igual** ao do Asaas |
+| Demora ~1 min para a página abrir | serviço free hibernado (15 min sem tráfego) | comportamento normal do plano free; o Render mostra a página de carregamento enquanto acorda |
+| Status do Pix não muda sozinho | webhook chegou com o serviço dormindo | o polling de 5 s do front reconsulta o gateway e corrige o status; para webhook sempre, use plano pago |
