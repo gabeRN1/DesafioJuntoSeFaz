@@ -1,0 +1,44 @@
+:root {
+  /* Papel */
+  --paper: #f1ebdd;
+  --paper-deep: #e7dfcc;
+  --surface: #e7dfcc;
+
+  /* Tinta */
+  --ink: #141210;
+  --ink-soft: #5b554b;
+
+  /* Acento único */
+  --accent: #ff4a1c;
+
+  /* Estados (terrosos, sempre com texto) */
+  --state-pending: #8a6d3b;
+  --state-approved: #4c6b3c;
+  --state-failed: #8a3b2b;
+  --state-expired: #6b5a3b;
+  --state-neutral: #5b554b;
+
+  /* Tipografia */
+  --font-display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", "Courier New", ui-monospace, monospace;
+
+  /* Geometria */
+  --radius: 2px;
+  --line-w: 1.5px;
+  --shadow-hard: 4px 4px 0 var(--ink);
+
+  /* Espaçamento */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+
+  /* Layout */
+  --page-max: 72rem;
+  --cover-ratio: 460 / 215;
+}
