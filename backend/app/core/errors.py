@@ -78,6 +78,26 @@ class GatewayError(AppError):
     message = "Não foi possível processar o pagamento agora. Tente novamente."
 
 
+
+class Forbidden(AppError):
+    """A conta existe, mas não tem permissão para a operação."""
+
+    status_code = 403
+    code = "forbidden"
+    message = "Esta conta não pode fazer essa operação."
+
+
+class RefundNotAllowed(AppError):
+    """O gateway não permite estornar esta cobrança (estado dela no gateway)."""
+
+    status_code = 409
+    code = "refund_not_allowed"
+    message = (
+        "O gateway não permite estornar esta cobrança: ela foi baixada manualmente, "
+        "sem passar pelo processamento do gateway."
+    )
+
+
 class InvalidWebhookToken(AppError):
     status_code = 401
     code = "invalid_webhook_token"

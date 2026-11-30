@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.errors import InvalidToken, InvalidWebhookToken, WebhookNotConfigured
+from app.core.errors import Forbidden, InvalidToken, InvalidWebhookToken, WebhookNotConfigured
 from app.core.security import decode_access_token
 from app.gateways.asaas import AsaasGateway
 from app.gateways.base import PaymentGateway
@@ -94,3 +94,13 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_current_admin(user: CurrentUser) -> User:
+    """Conta de operação. A permissão é do servidor: o front só pede, quem autoriza é aqui."""
+    if not user.is_admin:
+        raise Forbidden()
+    return user
+
+
+CurrentAdmin = Annotated[User, Depends(get_current_admin)]
